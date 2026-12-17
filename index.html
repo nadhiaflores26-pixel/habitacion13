@@ -1,1914 +1,1288 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HABITACIÓN 13 — Survival Horror 3D</title>
-  <style>
-    :root {
-      --bg-dark: #07090a;
-      --panel: rgba(12, 16, 18, 0.86);
-      --panel-border: rgba(180, 200, 195, 0.16);
-      --text: #e6ece9;
-      --muted: #93a19b;
-      --danger: #b8292f;
-      --warn: #d49b35;
-      --ok: #3ea374;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HABITACIÓN 13</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body, html { width: 100%; height: 100%; overflow: hidden; background: #020202; color: #e5e5e5; font-family: 'Courier New', monospace; }
+  #canvas-container { position: fixed; inset: 0; width: 100%; height: 100%; }
 
-    * {
-      box-sizing: border-box;
-      user-select: none;
-      margin: 0;
-      padding: 0;
-    }
+  /* Efectos de cámara / terror tipo FNAF */
+  #crt-scanlines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.28) 0px,
+      rgba(0, 0, 0, 0.28) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(circle, rgba(0,0,0,0.05) 38%, rgba(0,0,0,0.92) 100%);
+  }
+  #danger-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 7; opacity: 0;
+    background: radial-gradient(circle, rgba(90,0,0,0) 28%, rgba(190,0,0,0.68) 100%);
+    transition: opacity 0.12s;
+  }
+  #infection-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8; opacity: 0;
+    backdrop-filter: blur(0px);
+    background: rgba(25, 70, 25, 0.12);
+    transition: opacity 0.35s;
+  }
+  #static-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 9; opacity: 0;
+    background-image: radial-gradient(rgba(255,255,255,0.22) 1px, transparent 0);
+    background-size: 4px 4px;
+  }
+  #teleport-flash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 35; opacity: 0;
+    background: #dcdcdc; transition: opacity 0.15s;
+  }
 
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg-dark);
-      color: var(--text);
-      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    }
+  /* Menú Principal estilo oficina oscura */
+  .screen {
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: flex-start; justify-content: center; padding-left: clamp(32px, 8vw, 110px);
+    background: linear-gradient(90deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.62) 55%, rgba(0,0,0,0.88) 100%);
+  }
+  .screen.centered { align-items: center; padding-left: 0; background: rgba(0,0,0,0.82); }
+  .hidden { display: none !important; }
+  h1.title {
+    font-size: clamp(2.8rem, 6vw, 5.4rem); letter-spacing: 0.18em; color: #f3f3f3;
+    text-shadow: 0 0 28px rgba(190, 20, 20, 0.85), 3px 3px 0 #280505;
+    margin-bottom: 0.35rem;
+  }
+  .subtitle { color: #9c9c9c; letter-spacing: 0.26em; font-size: 0.85rem; margin-bottom: 2.2rem; text-transform: uppercase; }
+  .menu-buttons { display: flex; flex-direction: column; gap: 11px; width: 280px; }
+  button.btn {
+    background: rgba(14, 14, 17, 0.88); color: #e2e2e2; border: 1px solid #4a4a4a;
+    padding: 12px 18px; font-family: inherit; font-size: 0.98rem; letter-spacing: 0.16em;
+    cursor: pointer; transition: all 0.18s; text-transform: uppercase; text-align: left;
+  }
+  .centered button.btn { text-align: center; }
+  button.btn:hover:not(:disabled) { background: rgba(140, 16, 16, 0.8); border-color: #e03e3e; color: #fff; transform: translateX(6px); }
+  .centered button.btn:hover:not(:disabled) { transform: scale(1.02); }
+  button.btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-    #game-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+  /* HUD en juego */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; width: 6px; height: 6px;
+    margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,0.75);
+    box-shadow: 0 0 6px #000;
+  }
+  #interact-prompt {
+    position: fixed; top: 57%; left: 50%; transform: translateX(-50%);
+    background: rgba(5,5,5,0.85); border: 1px solid #777; padding: 6px 14px;
+    font-size: 0.88rem; color: #fff; letter-spacing: 0.08em; display: none;
+  }
+  #top-hud {
+    position: fixed; top: 18px; left: 20px; display: flex; flex-direction: column; gap: 8px;
+    background: rgba(0,0,0,0.68); padding: 10px 14px; border-left: 3px solid #9e1b1b;
+  }
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 0.76rem; letter-spacing: 0.08em; }
+  .bar-label { width: 84px; color: #c4c4c4; }
+  .bar-bg { width: 140px; height: 8px; background: #1d1d1d; border: 1px solid #444; }
+  .bar-fill { height: 100%; width: 100%; transition: width 0.1s; }
+  #health-bar { background: linear-gradient(90deg, #7d1111, #e03636); }
+  #stamina-bar { background: linear-gradient(90deg, #8c6d1f, #e8c547); }
+  #battery-bar { background: linear-gradient(90deg, #1d6f8a, #4cd3e6); }
 
-    #threat-vignette {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0;
-      z-index: 6;
-      background:
-        radial-gradient(circle at center, transparent 35%, rgba(120, 10, 16, 0.72) 100%),
-        repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 2px, transparent 4px);
-      transition: opacity 0.12s linear;
-    }
+  #status-effects {
+    position: fixed; top: 18px; right: 20px; text-align: right;
+    font-size: 0.82rem; color: #ffbe55; text-shadow: 0 1px 3px #000;
+  }
+  #room-name {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    font-size: 0.86rem; letter-spacing: 0.2em; color: #d8d8d8;
+    background: rgba(0,0,0,0.65); padding: 5px 16px; border-bottom: 1px solid #666;
+  }
+  #still-warning {
+    position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+    font-size: 0.78rem; color: #ff6666; letter-spacing: 0.12em; opacity: 0;
+  }
+  #message-box {
+    position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+    max-width: 740px; width: 90%; text-align: center;
+    background: rgba(5,5,5,0.86); border: 1px solid #555; padding: 10px 18px;
+    font-size: 0.9rem; color: #f5f5f5; opacity: 0; transition: opacity 0.25s;
+  }
+  #inventory-strip {
+    position: fixed; bottom: 18px; left: 20px; display: flex; gap: 8px;
+    background: rgba(0,0,0,0.68); padding: 8px 12px; border: 1px solid #383838;
+    font-size: 0.76rem; color: #d0d0d0;
+  }
+  .inv-slot { padding: 4px 8px; border: 1px solid #555; background: rgba(20,20,24,0.9); }
+  #controls-hint {
+    position: fixed; bottom: 18px; right: 20px; font-size: 0.72rem; color: #a4a4a4;
+    text-align: right; background: rgba(0,0,0,0.65); padding: 6px 10px;
+  }
 
-    #damage-flash {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      opacity: 0;
-      z-index: 7;
-      background: rgba(190, 20, 28, 0.55);
-      transition: opacity 0.25s ease-out;
-    }
+  /* Modales y Monitor de Cámaras en vivo */
+  .modal-card {
+    background: rgba(10, 10, 13, 0.96); border: 1px solid #555;
+    padding: 22px 26px; width: min(720px, 92vw); max-height: 84vh; overflow-y: auto;
+    box-shadow: 0 0 45px rgba(0,0,0,0.95);
+  }
+  .modal-card h2 { letter-spacing: 0.15em; margin-bottom: 12px; color: #e63946; border-bottom: 1px solid #333; padding-bottom: 8px; }
+  .item-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+  .item-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border: 1px solid #333; background: rgba(24,24,28,0.88); font-size: 0.85rem;
+  }
+  .opt-row { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; }
 
-    #main-menu {
-      position: fixed;
-      inset: 0;
-      z-index: 20;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 48px 64px;
-      background: linear-gradient(90deg, rgba(5, 7, 8, 0.92) 0%, rgba(5, 7, 8, 0.55) 55%, rgba(5, 7, 8, 0.25) 100%);
-    }
-
-    .brand-block {
-      max-width: 620px;
-    }
-
-    .brand-tag {
-      font-size: 12px;
-      letter-spacing: 0.35em;
-      color: #c75c61;
-      text-transform: uppercase;
-      margin-bottom: 10px;
-    }
-
-    .brand-title {
-      font-size: clamp(42px, 6vw, 76px);
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      line-height: 1;
-      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.9);
-      margin-bottom: 14px;
-    }
-
-    .brand-sub {
-      color: var(--muted);
-      font-size: 15px;
-      line-height: 1.5;
-      max-width: 480px;
-    }
-
-    .menu-buttons {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      width: 280px;
-      margin: auto 0;
-    }
-
-    .btn {
-      background: rgba(18, 22, 24, 0.85);
-      border: 1px solid var(--panel-border);
-      color: var(--text);
-      padding: 14px 20px;
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      text-align: left;
-      cursor: pointer;
-      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
-    }
-
-    .btn:hover:not(:disabled) {
-      background: rgba(168, 34, 42, 0.28);
-      border-color: rgba(220, 80, 86, 0.7);
-      transform: translateX(6px);
-    }
-
-    .btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-    }
-
-    .menu-footer {
-      font-size: 12px;
-      color: var(--muted);
-      letter-spacing: 0.06em;
-    }
-
-    #hud {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      pointer-events: none;
-      display: none;
-    }
-
-    .hud-top-left {
-      position: absolute;
-      top: 22px;
-      left: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      width: 260px;
-    }
-
-    .meter-box {
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      padding: 10px 12px;
-      border-radius: 4px;
-    }
-
-    .meter-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    .meter-bar {
-      width: 100%;
-      height: 8px;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-
-    .meter-fill {
-      height: 100%;
-      width: 100%;
-      transition: width 0.08s linear;
-    }
-
-    #stamina-fill {
-      background: linear-gradient(90deg, #3b8d66, #66d19e);
-    }
-
-    #battery-fill {
-      background: linear-gradient(90deg, #b88224, #f2c35c);
-    }
-
-    .status-badges {
-      display: flex;
-      gap: 8px;
-      font-size: 11px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    .badge {
-      padding: 5px 8px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-radius: 3px;
-      color: var(--muted);
-    }
-
-    .badge.active {
-      color: #fff;
-      border-color: rgba(230, 180, 80, 0.65);
-      background: rgba(120, 85, 20, 0.35);
-    }
-
-    .badge.stealth {
-      color: #9be7c4;
-      border-color: rgba(80, 190, 140, 0.55);
-      background: rgba(25, 85, 60, 0.35);
-    }
-
-    #inventory-bar {
-      position: absolute;
-      bottom: 22px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      gap: 10px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      padding: 10px 14px;
-      border-radius: 6px;
-      max-width: 92vw;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-
-    .inv-slot {
-      min-width: 118px;
-      padding: 8px 10px;
-      border: 1px solid rgba(255,255,255,0.1);
-      background: rgba(255,255,255,0.03);
-      border-radius: 4px;
-      font-size: 12px;
-    }
-
-    .inv-slot .slot-key {
-      font-size: 10px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-    }
-
-    .inv-slot .slot-val {
-      margin-top: 3px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    #crosshair {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.75);
-      transform: translate(-50%, -50%);
-      box-shadow: 0 0 8px rgba(0,0,0,0.9);
-    }
-
-    #interaction-prompt {
-      position: absolute;
-      top: 56%;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(10, 13, 15, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      padding: 8px 14px;
-      border-radius: 4px;
-      font-size: 13px;
-      letter-spacing: 0.05em;
-      display: none;
-      white-space: nowrap;
-    }
-
-    #message-banner {
-      position: absolute;
-      top: 16%;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(14, 18, 20, 0.92);
-      border-left: 3px solid var(--warn);
-      padding: 10px 18px;
-      border-radius: 3px;
-      font-size: 14px;
-      max-width: 640px;
-      text-align: center;
-      display: none;
-    }
-
-    #doc-modal {
-      position: fixed;
-      inset: 0;
-      z-index: 25;
-      background: rgba(4, 6, 7, 0.85);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      pointer-events: auto;
-    }
-
-    .doc-card {
-      background: #121516;
-      border: 1px solid rgba(215, 205, 185, 0.28);
-      max-width: 580px;
-      width: 100%;
-      padding: 28px;
-      border-radius: 4px;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.85);
-    }
-
-    .doc-card h3 {
-      font-size: 18px;
-      letter-spacing: 0.08em;
-      margin-bottom: 6px;
-      color: #f0d79c;
-    }
-
-    .doc-card .doc-meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 16px;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-    }
-
-    .doc-card p {
-      font-size: 14px;
-      line-height: 1.65;
-      color: #dde3e0;
-      margin-bottom: 20px;
-      white-space: pre-line;
-    }
-
-    .overlay-panel {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      background: rgba(5, 7, 8, 0.88);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-    }
-
-    .modal-box {
-      background: #101416;
-      border: 1px solid var(--panel-border);
-      padding: 32px;
-      border-radius: 6px;
-      width: 100%;
-      max-width: 460px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .modal-box h2 {
-      font-size: 24px;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      margin-bottom: 6px;
-    }
-
-    .option-row {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .option-row input[type="range"] {
-      width: 100%;
-      accent-color: #c73e46;
-    }
-
-    .controls-guide {
-      font-size: 12px;
-      line-height: 1.6;
-      color: var(--muted);
-      background: rgba(255,255,255,0.03);
-      padding: 12px;
-      border-radius: 4px;
-      border: 1px solid rgba(255,255,255,0.07);
-    }
-
-    #pointer-hint {
-      position: absolute;
-      top: 22px;
-      right: 24px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      padding: 8px 12px;
-      border-radius: 4px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-  </style>
+  #cctv-panel {
+    position: fixed; inset: 0; z-index: 25; background: rgba(4, 10, 6, 0.94);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 24px 32px;
+    border: 4px solid #1f3a24;
+  }
+  .cctv-top { display: flex; justify-content: space-between; align-items: center; color: #7dff9b; font-size: 0.95rem; letter-spacing: 0.12em; }
+  .cctv-rec { color: #ff4d4d; font-weight: bold; }
+  .cctv-viewport {
+    position: relative; flex: 1; margin: 14px 0; border: 2px solid #2e5c36;
+    background: #050c07; display: flex; flex-direction: column; justify-content: space-between;
+    padding: 18px; overflow: hidden;
+  }
+  .cctv-viewport.alert-cam { border-color: #ff3b3b; box-shadow: inset 0 0 40px rgba(255, 30, 30, 0.25); }
+  #cctv-live-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: 0.92;
+  }
+  .cctv-hud-layer { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; height: 100%; pointer-events: none; }
+  .cctv-cam-title { font-size: 1.25rem; color: #9effb3; text-shadow: 0 0 8px #000; }
+  .cctv-alert-banner { color: #ff5959; font-weight: bold; font-size: 0.95rem; letter-spacing: 0.12em; text-shadow: 0 0 8px #000; }
+  .cctv-cam-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cam-btn {
+    background: rgba(12, 26, 15, 0.9); color: #8aff9e; border: 1px solid #3c6e46;
+    padding: 8px 12px; font-family: inherit; font-size: 0.82rem; cursor: pointer;
+  }
+  .cam-btn.active, .cam-btn:hover { background: #265932; color: #fff; border-color: #9effb3; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
-  <div id="threat-vignette"></div>
-  <div id="damage-flash"></div>
 
-  <div id="main-menu">
-    <div class="brand-block">
-      <div class="brand-tag">Pabellón Psiquiátrico Abandonado • Sector 13</div>
-      <h1 class="brand-title">HABITACIÓN 13</h1>
-      <p class="brand-sub">
-        Despiertas con una bata manchada y una pulsera clínica. En la oscuridad del hospital,
-        <strong>Paciente 13</strong> acecha entre sombras mientras los registros del Dr. Samuel revelan lo ocurrido.
-      </p>
-    </div>
+<div id="canvas-container"></div>
+<div id="vignette"></div>
+<div id="crt-scanlines"></div>
+<div id="danger-overlay"></div>
+<div id="infection-overlay"></div>
+<div id="static-overlay"></div>
+<div id="teleport-flash"></div>
 
-    <div class="menu-buttons">
-      <button class="btn" id="btn-play">JUGAR</button>
-      <button class="btn" id="btn-continue" disabled>CONTINUAR</button>
-      <button class="btn" id="btn-options-main">OPCIONES</button>
-      <button class="btn" id="btn-exit-main">SALIR</button>
-    </div>
+<!-- MENÚ PRINCIPAL -->
+<div id="main-menu" class="screen">
+  <h1 class="title">HABITACIÓN 13</h1>
+  <div class="subtitle">Hospital Psiquiátrico Abandonado</div>
+  <div class="menu-buttons">
+    <button class="btn" id="btn-play">Jugar</button>
+    <button class="btn" id="btn-continue" disabled>Continuar</button>
+    <button class="btn" id="btn-options">Opciones</button>
+    <button class="btn" id="btn-exit">Salir</button>
+  </div>
+</div>
 
-    <div class="menu-footer">
-      WASD Moverse • SHIFT Correr • C/CTRL Agacharse • F Linterna • E Interactuar / Defender • Q Bloquear Puerta • ESC Pausa
+<!-- MENÚ DE PAUSA -->
+<div id="pause-menu" class="screen centered hidden">
+  <div class="modal-card" style="width:360px; text-align:center;">
+    <h2>PAUSA</h2>
+    <div class="menu-buttons" style="width:100%;">
+      <button class="btn" id="btn-resume">Continuar Partida</button>
+      <button class="btn" id="btn-restart">Reiniciar Partida</button>
+      <button class="btn" id="btn-pause-options">Sonido y Controles</button>
+      <button class="btn" id="btn-main-menu">Menú Principal</button>
     </div>
   </div>
+</div>
 
-  <div id="hud">
-    <div class="hud-top-left">
-      <div class="meter-box">
-        <div class="meter-label"><span>Resistencia (Alex)</span><span id="stamina-text">100%</span></div>
-        <div class="meter-bar"><div class="meter-fill" id="stamina-fill"></div></div>
-      </div>
-
-      <div class="meter-box">
-        <div class="meter-label"><span>Batería Linterna</span><span id="battery-text">100%</span></div>
-        <div class="meter-bar"><div class="meter-fill" id="battery-fill"></div></div>
-      </div>
-
-      <div class="status-badges">
-        <div class="badge active" id="badge-light">Linterna: ON</div>
-        <div class="badge" id="badge-stealth">Postura: De pie</div>
-        <div class="badge" id="badge-stun">Defensa: Lista</div>
-      </div>
+<!-- OPCIONES -->
+<div id="options-menu" class="screen centered hidden">
+  <div class="modal-card" style="width:450px;">
+    <h2>OPCIONES</h2>
+    <div class="opt-row">
+      <label>Volumen Música y Sonidos</label>
+      <input type="range" id="opt-volume" min="0" max="1" step="0.05" value="0.65" />
     </div>
+    <div class="opt-row">
+      <label>Sensibilidad del Ratón</label>
+      <input type="range" id="opt-sens" min="0.001" max="0.005" step="0.0005" value="0.0022" />
+    </div>
+    <div style="font-size:0.8rem; color:#b0b0b0; line-height:1.65; margin:14px 0; border-top:1px solid #333; padding-top:10px;">
+      <b>CONTROLES:</b><br>
+      WASD / Flechas: Moverse &nbsp;|&nbsp; Ratón: Mirar<br>
+      Shift: Correr &nbsp;|&nbsp; C / Ctrl: Agacharse (sigilo)<br>
+      F: Linterna &nbsp;|&nbsp; E: Interactuar / Cámaras / Puertas<br>
+      G / Clic Izq: Aturdir Paciente 13<br>
+      Tab / I: Inventario y Expedientes &nbsp;|&nbsp; Esc / P: Pausa
+    </div>
+    <button class="btn" id="btn-close-options" style="width:100%;">Volver</button>
+  </div>
+</div>
 
-    <div id="pointer-hint">Haz clic en la escena para mirar en 360°</div>
+<!-- INVENTARIO Y EXPEDIENTES -->
+<div id="inventory-menu" class="screen centered hidden">
+  <div class="modal-card">
+    <h2>INVENTARIO Y EXPEDIENTES MÉDICOS</h2>
+    <div id="inv-status" style="font-size:0.85rem; margin-bottom:10px; color:#ccc;"></div>
+    <h3 style="font-size:0.9rem; color:#aaa; margin-top:10px;">Objetos y Medicinas</h3>
+    <div class="item-list" id="inv-items"></div>
+    <h3 style="font-size:0.9rem; color:#aaa; margin-top:14px;">Documentos y Grabaciones (Dr. Samuel)</h3>
+    <div class="item-list" id="inv-docs"></div>
+    <button class="btn" id="btn-close-inv" style="width:100%; margin-top:12px;">Cerrar (Tab)</button>
+  </div>
+</div>
 
-    <div id="crosshair"></div>
-    <div id="interaction-prompt"></div>
-    <div id="message-banner"></div>
-
-    <div id="inventory-bar">
-      <div class="inv-slot"><div class="slot-key">Tarjetas / Llaves</div><div class="slot-val" id="inv-keys">Ninguna</div></div>
-      <div class="inv-slot"><div class="slot-key">Baterías</div><div class="slot-val" id="inv-batteries">0</div></div>
-      <div class="inv-slot"><div class="slot-key">Objetos / Aturdir</div><div class="slot-val" id="inv-items">0</div></div>
-      <div class="inv-slot"><div class="slot-key">Expedientes / Voz</div><div class="slot-val" id="inv-docs">0 / 4</div></div>
-      <div class="inv-slot"><div class="slot-key">Acertijo Puerta 13</div><div class="slot-val" id="inv-puzzle">Pendiente</div></div>
+<!-- MONITOR DE CÁMARAS EN TIEMPO REAL ESTILO FNAF -->
+<div id="cctv-panel" class="hidden">
+  <div class="cctv-top">
+    <span id="cctv-clock">CAM // 00:00:00</span>
+    <span class="cctv-rec">● REC [VISIÓN NOCTURNA]</span>
+    <button class="cam-btn" id="btn-close-cctv">BAJAR MONITOR [E]</button>
+  </div>
+  <div class="cctv-viewport" id="cctv-viewport">
+    <canvas id="cctv-live-canvas" width="960" height="480"></canvas>
+    <div class="cctv-hud-layer">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div class="cctv-cam-title" id="cctv-cam-name">CAM-01 // PASILLO PRINCIPAL</div>
+        <div class="cctv-alert-banner" id="cctv-alert"></div>
+      </div>
+      <div id="cctv-room-details" style="font-size:0.85rem; color:#9bd4a6; text-shadow:0 0 6px #000;"></div>
     </div>
   </div>
+  <div class="cctv-cam-buttons" id="cctv-cam-buttons"></div>
+</div>
 
-  <div id="doc-modal">
-    <div class="doc-card">
-      <div class="doc-meta" id="doc-meta">EXPEDIENTE CLÍNICO</div>
-      <h3 id="doc-title">Título</h3>
-      <p id="doc-body">Contenido</p>
-      <button class="btn" id="btn-close-doc">CERRAR Y CONTINUAR</button>
+<!-- FIN DE JUEGO / VICTORIA -->
+<div id="end-menu" class="screen centered hidden">
+  <div class="modal-card" style="text-align:center; width:440px;">
+    <h2 id="end-title">HAS MUERTO</h2>
+    <p id="end-desc" style="font-size:0.9rem; color:#ccc; margin-bottom:20px;"></p>
+    <div class="menu-buttons" style="width:100%;">
+      <button class="btn" id="btn-end-restart">Reintentar</button>
+      <button class="btn" id="btn-end-menu">Menú Principal</button>
     </div>
   </div>
+</div>
 
-  <div class="overlay-panel" id="pause-menu">
-    <div class="modal-box">
-      <h2>PAUSA — HABITACIÓN 13</h2>
-      <button class="btn" id="btn-resume">CONTINUAR PARTIDA</button>
-      <button class="btn" id="btn-restart">REINICIAR PARTIDA</button>
-      <button class="btn" id="btn-options-pause">CONFIGURACIÓN DE SONIDO Y CONTROLES</button>
-      <button class="btn" id="btn-main-menu">VOLVER AL MENÚ PRINCIPAL</button>
-    </div>
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"></div>
+  <div id="interact-prompt">[E] Interactuar</div>
+  <div id="room-name">SALA DE CONTROL</div>
+  <div id="still-warning"></div>
+
+  <div id="top-hud">
+    <div class="bar-row"><span class="bar-label">SALUD</span><div class="bar-bg"><div id="health-bar" class="bar-fill"></div></div></div>
+    <div class="bar-row"><span class="bar-label">ENERGÍA</span><div class="bar-bg"><div id="stamina-bar" class="bar-fill"></div></div></div>
+    <div class="bar-row"><span class="bar-label">LINTERNA</span><div class="bar-bg"><div id="battery-bar" class="bar-fill"></div></div></div>
   </div>
 
-  <div class="overlay-panel" id="options-menu">
-    <div class="modal-box">
-      <h2>OPCIONES</h2>
-      <div class="option-row">
-        <label for="opt-volume">Volumen General: <span id="val-volume">70%</span></label>
-        <input type="range" id="opt-volume" min="0" max="100" value="70" />
-      </div>
-      <div class="option-row">
-        <label for="opt-sens">Sensibilidad de Ratón: <span id="val-sens">1.0x</span></label>
-        <input type="range" id="opt-sens" min="0.3" max="2.5" step="0.1" value="1.0" />
-      </div>
-      <div class="option-row">
-        <label for="opt-bright">Brillo Ambiental: <span id="val-bright">1.0x</span></label>
-        <input type="range" id="opt-bright" min="0.6" max="1.6" step="0.1" value="1.0" />
-      </div>
-      <div class="controls-guide">
-        <strong>Controles:</strong><br/>
-        • <strong>W A S D</strong>: Caminar por pasillos y habitaciones<br/>
-        • <strong>SHIFT</strong>: Correr (consume resistencia)<br/>
-        • <strong>C / CTRL</strong>: Agacharse (sigilo y escondite)<br/>
-        • <strong>F</strong>: Encender / apagar linterna<br/>
-        • <strong>E</strong>: Recoger objetos, leer expedientes, resolver acertijo o defenderse/aturdir<br/>
-        • <strong>Q</strong>: Bloquear/atrancar puerta cercana<br/>
-        • <strong>R</strong>: Recargar batería de linterna<br/>
-        • <strong>ESC / P</strong>: Pausar juego
-      </div>
-      <button class="btn" id="btn-close-options">GUARDAR Y VOLVER</button>
-    </div>
-  </div>
+  <div id="status-effects"></div>
+  <div id="message-box"></div>
+  <div id="inventory-strip"></div>
+  <div id="controls-hint">WASD Mover | Shift Correr | C Agachar | F Linterna | E Usar | G Aturdir | Tab Inv | Esc Pausa</div>
+</div>
 
-  <div class="overlay-panel" id="end-menu">
-    <div class="modal-box">
-      <h2 id="end-title">FIN</h2>
-      <p id="end-desc" style="font-size:14px; line-height:1.6; color:var(--muted);"></p>
-      <button class="btn" id="btn-end-restart">REINTENTAR</button>
-      <button class="btn" id="btn-end-menu">MENÚ PRINCIPAL</button>
-    </div>
-  </div>
+<script>
+(() => {
+  // ===== AUDIO TERRORÍFICO Y MÚSICA AMBIENTAL CONTINUA =====
+  let audioCtx = null;
+  let masterGain = null;
+  let droneStarted = false;
+  let masterVol = 0.65;
+  let mouseSens = 0.0022;
 
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
-  <script>
-    class SoundEngine {
-      constructor() {
-        this.ctx = null;
-        this.masterGain = null;
-        this.volume = 0.7;
-      }
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = masterVol;
+      masterGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!droneStarted && audioCtx) {
+      droneStarted = true;
+      // Drone grave disonante de terror psicológico
+      const o1 = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const droneGain = audioCtx.createGain();
+      o1.type = 'sawtooth'; o1.frequency.value = 41.2; // Mi grave
+      o2.type = 'triangle'; o2.frequency.value = 43.7; // Batimiento disonante
+      filter.type = 'lowpass'; filter.frequency.value = 135;
+      droneGain.gain.value = 0.16;
+      o1.connect(filter); o2.connect(filter);
+      filter.connect(droneGain); droneGain.connect(masterGain);
+      o1.start(); o2.start();
+    }
+  }
 
-      init() {
-        if (this.ctx) {
-          if (this.ctx.state === 'suspended') this.ctx.resume();
-          return;
-        }
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioCtx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = this.volume;
-        this.masterGain.connect(this.ctx.destination);
-      }
+  function setVolume(v) {
+    masterVol = v;
+    if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.05);
+  }
 
-      setVolume(v) {
-        this.volume = v;
-        if (this.masterGain && this.ctx) {
-          this.masterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.04);
-        }
-      }
+  function playTone(freq, dur, type = 'sine', gainVal = 0.14) {
+    if (!audioCtx || !masterGain) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g); g.connect(masterGain);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
 
-      playClick(freq = 620, duration = 0.05, type = 'sine') {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-        gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
-        osc.connect(gain);
-        gain.connect(this.masterGain);
-        osc.start();
-        osc.stop(this.ctx.currentTime + duration);
-      }
+  function playCamStatic() {
+    if (!audioCtx || !masterGain) return;
+    const len = Math.floor(audioCtx.sampleRate * 0.22);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * 0.35;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.22);
+    src.connect(g); g.connect(masterGain);
+    src.start();
+  }
 
-      playStep(crouching = false) {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        const base = crouching ? 68 : 95;
-        osc.frequency.setValueAtTime(base + Math.random() * 18, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(32, this.ctx.currentTime + 0.08);
-        gain.gain.setValueAtTime(crouching ? 0.04 : 0.09, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
-        osc.connect(gain);
-        gain.connect(this.masterGain);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.085);
-      }
+  function playHeartbeat() { playTone(54, 0.18, 'triangle', 0.26); setTimeout(() => playTone(44, 0.22, 'triangle', 0.2), 185); }
+  function playStep() { playTone(82 + Math.random() * 20, 0.07, 'sine', 0.05); }
+  function playPickup() { playTone(480, 0.1, 'sine', 0.12); setTimeout(() => playTone(720, 0.15, 'sine', 0.12), 80); }
+  function playStun() { playTone(165, 0.38, 'sawtooth', 0.25); playTone(85, 0.42, 'square', 0.18); }
+  function playCough() { playTone(135, 0.17, 'sawtooth', 0.1); }
+  function playTeleport() { playTone(390, 0.12, 'sawtooth', 0.18); playTone(95, 0.48, 'sine', 0.24); }
 
-      playStun() {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(190, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(42, this.ctx.currentTime + 0.28);
-        gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(this.masterGain);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.31);
-      }
+  // ===== TEXTURAS DE HOSPITAL DETERIORADO =====
+  function makeCanvasTexture(w, h, drawFn) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); drawFn(ctx, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
 
-      playHeartbeat(intensity = 0.5) {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(54, this.ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(28, this.ctx.currentTime + 0.16);
-        gain.gain.setValueAtTime(0.22 * intensity, this.ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.18);
-        osc.connect(gain);
-        gain.connect(this.masterGain);
-        osc.start();
-        osc.stop(this.ctx.currentTime + 0.19);
-      }
+  const wallTex = makeCanvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#363b36'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#232724'; ctx.fillRect(0, h * 0.62, w, h * 0.38);
+    // Franja hospitalaria desgastada
+    ctx.fillStyle = 'rgba(135, 145, 138, 0.16)'; ctx.fillRect(0, h * 0.57, w, h * 0.05);
+    // Humedad y manchas oscuras
+    for (let i = 0; i < 45; i++) {
+      const gx = Math.random() * w, gy = Math.random() * h, gr = 14 + Math.random() * 48;
+      const grad = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
+      grad.addColorStop(0, 'rgba(10, 12, 10, 0.42)');
+      grad.addColorStop(1, 'rgba(10, 12, 10, 0)');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
+    }
+    // Grietas
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 24; i++) {
+      let x = Math.random() * w, y = Math.random() * h;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let s = 0; s < 4; s++) { x += (Math.random() - 0.5) * 32; y += (Math.random() - 0.5) * 36; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  });
 
-      playVoiceMemo() {
-        if (!this.ctx) return;
-        const notes = [220, 196, 174.6, 146.8];
-        notes.forEach((n, idx) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'sine';
-          const t = this.ctx.currentTime + idx * 0.14;
-          osc.frequency.setValueAtTime(n, t);
-          gain.gain.setValueAtTime(0.06, t);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-          osc.connect(gain);
-          gain.connect(this.masterGain);
-          osc.start(t);
-          osc.stop(t + 0.14);
-        });
+  const floorTex = makeCanvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#1e211f'; ctx.fillRect(0, 0, w, h);
+    const s = 64;
+    for (let x = 0; x < w; x += s) {
+      for (let y = 0; y < h; y += s) {
+        ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? '#272a28' : '#1b1d1c';
+        ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
       }
     }
-
-    const sound = new SoundEngine();
-
-    const SAVE_KEY = 'habitacion_13_save_v1';
-    const canvas = document.getElementById('game-canvas');
-
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x060809);
-    scene.fog = new THREE.FogExp2(0x07090a, 0.052);
-
-    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
-    scene.add(camera);
-
-    const flashlight = new THREE.SpotLight(0xfff2d6, 4.8, 28, Math.PI / 5.2, 0.55, 1.4);
-    flashlight.position.set(0.22, -0.16, -0.1);
-    flashlight.castShadow = true;
-    flashlight.shadow.mapSize.set(1024, 1024);
-    const flashlightTarget = new THREE.Object3D();
-    flashlightTarget.position.set(0.1, -0.15, -10);
-    camera.add(flashlight);
-    camera.add(flashlightTarget);
-    flashlight.target = flashlightTarget;
-
-    const ambientLight = new THREE.AmbientLight(0x283438, 0.65);
-    scene.add(ambientLight);
-
-    const alexArmGroup = new THREE.Group();
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc8c5bc, roughness: 0.9 });
-    const stainMat = new THREE.MeshStandardMaterial({ color: 0x4b2424, roughness: 0.95 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcfa48a, roughness: 0.7 });
-    const wristbandMat = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.4 });
-
-    const sleeveMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.46, 12), sleeveMat);
-    sleeveMesh.rotation.x = Math.PI / 2.3;
-    sleeveMesh.position.set(0.32, -0.32, -0.35);
-    alexArmGroup.add(sleeveMesh);
-
-    const stainMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.11), stainMat);
-    stainMesh.position.set(0.33, -0.30, -0.44);
-    alexArmGroup.add(stainMesh);
-
-    const wristMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.14, 12), skinMat);
-    wristMesh.rotation.x = Math.PI / 2.3;
-    wristMesh.position.set(0.32, -0.34, -0.56);
-    alexArmGroup.add(wristMesh);
-
-    const braceletMesh = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.011, 8, 16), wristbandMat);
-    braceletMesh.rotation.x = Math.PI / 2.2;
-    braceletMesh.position.set(0.32, -0.34, -0.58);
-    alexArmGroup.add(braceletMesh);
-
-    camera.add(alexArmGroup);
-
-    function createPatient13Model() {
-      const group = new THREE.Group();
-      const paleSkin = new THREE.MeshStandardMaterial({ color: 0xb9bdb8, roughness: 0.75 });
-      const darkFace = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.9 });
-      const eyeGlow = new THREE.MeshBasicMaterial({ color: 0xd9383a });
-      const ragMat = new THREE.MeshStandardMaterial({ color: 0x2a2d2c, roughness: 0.95 });
-
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 1.05, 10), paleSkin);
-      torso.position.y = 1.48;
-      torso.rotation.x = 0.18;
-      torso.castShadow = true;
-      group.add(torso);
-
-      const rags = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.52, 10), ragMat);
-      rags.position.y = 1.12;
-      rags.castShadow = true;
-      group.add(rags);
-
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, 2.12, 0.08);
-      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), paleSkin);
-      skull.scale.set(0.85, 1.18, 0.95);
-      skull.castShadow = true;
-      headGroup.add(skull);
-
-      const faceMask = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), darkFace);
-      faceMask.scale.set(0.78, 1.05, 0.55);
-      faceMask.position.set(0, -0.01, 0.09);
-      headGroup.add(faceMask);
-
-      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeGlow);
-      leftEye.position.set(-0.045, 0.03, 0.14);
-      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeGlow);
-      rightEye.position.set(0.045, 0.03, 0.14);
-      headGroup.add(leftEye, rightEye);
-
-      group.add(headGroup);
-
-      const leftArm = new THREE.Group();
-      leftArm.position.set(-0.23, 1.92, 0.05);
-      const lArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 1.18, 8), paleSkin);
-      lArmMesh.position.y = -0.56;
-      lArmMesh.castShadow = true;
-      leftArm.add(lArmMesh);
-
-      const rightArm = new THREE.Group();
-      rightArm.position.set(0.23, 1.92, 0.05);
-      const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 1.18, 8), paleSkin);
-      rArmMesh.position.y = -0.56;
-      rArmMesh.castShadow = true;
-      rightArm.add(rArmMesh);
-
-      group.add(leftArm, rightArm);
-
-      const leftLeg = new THREE.Group();
-      leftLeg.position.set(-0.11, 0.98, 0);
-      const lLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.98, 8), paleSkin);
-      lLegMesh.position.y = -0.49;
-      lLegMesh.castShadow = true;
-      leftLeg.add(lLegMesh);
-
-      const rightLeg = new THREE.Group();
-      rightLeg.position.set(0.11, 0.98, 0);
-      const rLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.98, 8), paleSkin);
-      rLegMesh.position.y = -0.49;
-      rLegMesh.castShadow = true;
-      rightLeg.add(rLegMesh);
-
-      group.add(leftLeg, rightLeg);
-
-      return { group, headGroup, leftArm, rightArm, leftLeg, rightLeg };
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = `rgba(12, 10, 10, ${Math.random() * 0.25})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 5 + Math.random() * 8, 5 + Math.random() * 8);
     }
+  });
 
-    function createMissingPatientModel() {
-      const group = new THREE.Group();
-      const gownMat = new THREE.MeshStandardMaterial({ color: 0x7c8a8e, roughness: 0.9, transparent: true, opacity: 0.85 });
-      const headMat = new THREE.MeshStandardMaterial({ color: 0x8f9694, roughness: 0.85, transparent: true, opacity: 0.85 });
-
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 1.15, 10), gownMat);
-      body.position.y = 1.05;
-      group.add(body);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), headMat);
-      head.position.y = 1.78;
-      group.add(head);
-
-      const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), gownMat);
-      lLeg.position.set(-0.09, 0.28, 0);
-      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), gownMat);
-      rLeg.position.set(0.09, 0.28, 0);
-      group.add(lLeg, rLeg);
-
-      return group;
+  const ceilTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#141615'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#090a09'; ctx.lineWidth = 3;
+    for (let i = 0; i < w; i += 64) {
+      ctx.strokeRect(i, 0, 64, h);
+      ctx.strokeRect(0, i, w, 64);
     }
+  });
 
-    function createDrSamuelModel() {
-      const group = new THREE.Group();
-      const coatMat = new THREE.MeshStandardMaterial({ color: 0xd9d8d2, roughness: 0.85 });
-      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.9 });
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xc2987e, roughness: 0.75 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: 0x696d70, roughness: 0.9 });
+  // ===== ESCENA THREE.JS =====
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030404);
+  scene.fog = new THREE.FogExp2(0x030404, 0.062);
 
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.85, 10), coatMat);
-      torso.position.y = 1.25;
-      group.add(torso);
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 100);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), skinMat);
-      head.position.y = 1.84;
-      group.add(head);
+  const ambient = new THREE.AmbientLight(0x1f2824, 0.45);
+  scene.add(ambient);
 
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), hairMat);
-      hair.position.set(0, 1.87, -0.02);
-      hair.scale.set(1, 0.75, 1);
-      group.add(hair);
+  // Linterna y brazos de Alex (1ª persona) con geometría más orgánica
+  const flashlight = new THREE.SpotLight(0xfff1cc, 2.5, 24, Math.PI / 5.2, 0.6, 1.35);
+  flashlight.position.set(0.22, -0.18, -0.2);
+  flashlight.target.position.set(0, -0.05, -6);
+  camera.add(flashlight);
+  camera.add(flashlight.target);
 
-      const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.82, 8), pantsMat);
-      lLeg.position.set(-0.11, 0.41, 0);
-      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.82, 8), pantsMat);
-      rLeg.position.set(0.11, 0.41, 0);
-      group.add(lLeg, rLeg);
+  const armMat = new THREE.MeshStandardMaterial({ color: 0xc5a28b, roughness: 0.78 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xcfd4cf, roughness: 0.92 });
+  const leftArm = new THREE.Group();
+  const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.064, 0.36, 12), sleeveMat);
+  lSleeve.rotation.x = Math.PI / 2; leftArm.add(lSleeve);
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), armMat);
+  lHand.scale.set(1, 0.75, 1.2); lHand.position.z = -0.2; leftArm.add(lHand);
+  const lWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.035, 12), new THREE.MeshStandardMaterial({ color: 0xe6e6e6 }));
+  lWrist.rotation.x = Math.PI / 2; lWrist.position.z = -0.17; leftArm.add(lWrist);
+  leftArm.position.set(-0.34, -0.28, -0.42);
+  camera.add(leftArm);
 
-      return group;
-    }
+  const rightArm = new THREE.Group();
+  const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.064, 0.36, 12), armMat);
+  rSleeve.rotation.x = Math.PI / 2; rightArm.add(rSleeve);
+  const torchMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.24, 12), new THREE.MeshStandardMaterial({ color: 0x1e2022, metalness: 0.4, roughness: 0.6 }));
+  torchMesh.rotation.x = Math.PI / 2; torchMesh.position.z = -0.22; rightArm.add(torchMesh);
+  rightArm.position.set(0.32, -0.26, -0.42);
+  camera.add(rightArm);
 
-    const worldGroup = new THREE.Group();
-    scene.add(worldGroup);
+  scene.add(camera);
 
-    const wallColliders = [];
-    const flickeringLights = [];
-    const doors = [];
-    const pickups = [];
-    const missingPatients = [];
+  // ===== MAPA Y MOBILIARIO HOSPITALARIO DETALLADO =====
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.92 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.95 });
+  const ceilMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 1.0 });
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x252a2b, roughness: 0.92, metalness: 0.05 });
-    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x171b1c, roughness: 0.95 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x474f4c, roughness: 0.9 });
-    const crackMat = new THREE.MeshStandardMaterial({ color: 0x1d2120, roughness: 1.0 });
-    const furnitureMat = new THREE.MeshStandardMaterial({ color: 0x3b4446, roughness: 0.75, metalness: 0.25 });
-    const doorMat = new THREE.MeshStandardMaterial({ color: 0x56392d, roughness: 0.82, metalness: 0.15 });
-    const lockedDoorMat = new THREE.MeshStandardMaterial({ color: 0x6e2b2b, roughness: 0.75, metalness: 0.25 });
+  const walls = [];
+  const interactables = [];
+  const flickeringLights = [];
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 64), floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    worldGroup.add(floor);
+  const rooms = [
+    { id: 'control', name: 'SALA DE CONTROL', x: 0, z: 0, w: 10, d: 10 },
+    { id: 'corridor', name: 'PASILLO PRINCIPAL', x: 0, z: -15, w: 6, d: 20 },
+    { id: 'reception', name: 'RECEPCIÓN', x: -11, z: -10, w: 12, d: 10 },
+    { id: 'pharmacy', name: 'FARMACIA', x: 11, z: -10, w: 12, d: 10 },
+    { id: 'lab', name: 'LABORATORIO', x: -11, z: -22, w: 12, d: 10 },
+    { id: 'rooms', name: 'HABITACIONES', x: 11, z: -22, w: 12, d: 10 },
+    { id: 'basement', name: 'SÓTANO', x: 0, z: -31, w: 12, d: 10 },
+    { id: 'room13', name: 'HABITACIÓN 13', x: 0, z: -43, w: 10, d: 10 }
+  ];
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(54, 64), ceilingMat);
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.y = 3.8;
-    worldGroup.add(ceiling);
+  function addBox(x, y, z, w, h, d, mat, collide = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    if (collide) walls.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, mesh: m });
+    return m;
+  }
 
-    function addWall(x, z, w, d, h = 3.8, isCrack = false) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isCrack ? crackMat : wallMat);
-      mesh.position.set(x, h / 2, z);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      worldGroup.add(mesh);
-      wallColliders.push({
-        minX: x - w / 2,
-        maxX: x + w / 2,
-        minZ: z - d / 2,
-        maxZ: z + d / 2
-      });
-    }
+  function addLight(x, y, z, color = 0xcfe8df, intensity = 0.95, flicker = true) {
+    const l = new THREE.PointLight(color, intensity, 16, 1.5);
+    l.position.set(x, y, z);
+    scene.add(l);
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.25), new THREE.MeshBasicMaterial({ color }));
+    bulb.position.set(x, y + 0.12, z);
+    scene.add(bulb);
+    if (flicker) flickeringLights.push({ light: l, base: intensity, bulb, phase: Math.random() * 10 });
+  }
 
-    function addFurniture(x, z, w, d, h, rotY = 0) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), furnitureMat);
-      mesh.position.set(x, h / 2, z);
-      mesh.rotation.y = rotY;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      worldGroup.add(mesh);
-      const rad = Math.abs(Math.sin(rotY)) * d + Math.abs(Math.cos(rotY)) * w;
-      const dep = Math.abs(Math.cos(rotY)) * d + Math.abs(Math.sin(rotY)) * w;
-      wallColliders.push({
-        minX: x - rad / 2,
-        maxX: x + rad / 2,
-        minZ: z - dep / 2,
-        maxZ: z + dep / 2
-      });
-    }
-
-    addWall(-2.5, -1, 0.4, 52);
-    addWall(2.5, -1, 0.4, 52);
-
-    addWall(-10, -8.5, 15, 0.4);
-    addWall(10, -8.5, 15, 0.4);
-    addWall(-10, -3.5, 15, 0.4);
-    addWall(10, -3.5, 15, 0.4);
-
-    addWall(0, -27, 38, 0.5);
-    addWall(0, 25, 38, 0.5);
-    addWall(-19, -1, 0.5, 52);
-    addWall(19, -1, 0.5, 52);
-
-    const crack1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 0.9), crackMat);
-    crack1.position.set(-2.28, 1.6, 8);
-    worldGroup.add(crack1);
-
-    const crack2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.06), crackMat);
-    crack2.position.set(7, 1.5, -8.28);
-    worldGroup.add(crack2);
-
-    addFurniture(-1.4, 14, 0.9, 2.0, 0.65, 0.12);
-    addFurniture(1.4, 6, 0.8, 0.8, 0.95, 0);
-    addFurniture(-12, -6, 1.0, 2.1, 0.65, 0);
-    addFurniture(11, -6, 1.2, 0.8, 1.4, 0);
-    addFurniture(-1.3, -15, 0.9, 1.9, 0.65, -0.08);
-    addFurniture(1.3, -18, 0.85, 0.85, 0.9, 0);
-
-    const lightPositions = [
-      [0, 3.4, 16],
-      [0, 3.4, 6],
-      [0, 3.4, -6],
-      [-9, 3.4, -6],
-      [9, 3.4, -6],
-      [0, 3.4, -17]
-    ];
-    lightPositions.forEach(([lx, ly, lz], i) => {
-      const fixture = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.12, 0.35),
-        new THREE.MeshBasicMaterial({ color: 0xdde8e5 })
-      );
-      fixture.position.set(lx, ly + 0.25, lz);
-      worldGroup.add(fixture);
-
-      const pt = new THREE.PointLight(0xc8dbd6, 1.6, 13, 1.6);
-      pt.position.set(lx, ly, lz);
-      worldGroup.add(pt);
-      flickeringLights.push({ light: pt, baseIntensity: 1.6, phase: i * 1.7 });
+  // Camilla hospitalaria moldeada con patas y colchón
+  function createHospitalBed(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x6e7573, metalness: 0.65, roughness: 0.45 });
+    const mattressMat = new THREE.MeshStandardMaterial({ color: 0x2c3833, roughness: 0.9 });
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 2.1), mattressMat);
+    bed.position.y = 0.68; g.add(bed);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.06, 2.12), frameMat);
+    rail.position.y = 0.56; g.add(rail);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 0.35), new THREE.MeshStandardMaterial({ color: 0x565c58, roughness: 0.9 }));
+    pillow.position.set(0, 0.82, -0.78); g.add(pillow);
+    [[-0.45, -0.9], [0.45, -0.9], [-0.45, 0.9], [0.45, 0.9]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 8), frameMat);
+      leg.position.set(lx, 0.28, lz); g.add(leg);
     });
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+    walls.push({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.1, maxZ: z + 1.1, mesh: bed });
+  }
 
-    function createDoor(id, label, x, z, rotY, opts = {}) {
-      const group = new THREE.Group();
-      group.position.set(x, 0, z);
-      group.rotation.y = rotY;
-
-      const mat = opts.locked ? lockedDoorMat : doorMat;
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 0.14), mat);
-      panel.position.set(0, 1.25, 0);
-      panel.castShadow = true;
-      group.add(panel);
-
-      worldGroup.add(group);
-
-      const doorObj = {
-        id,
-        label,
-        group,
-        panel,
-        x,
-        z,
-        open: false,
-        blocked: false,
-        locked: !!opts.locked,
-        requiresKey: opts.requiresKey || null,
-        isExitPuzzle: !!opts.isExitPuzzle,
-        blockTimer: 0
-      };
-      doors.push(doorObj);
-      return doorObj;
+  // Estantería metálica con baldas
+  function createShelf(x, z, rotY = 0) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3b4240, metalness: 0.5, roughness: 0.65 });
+    for (let y = 0.25; y <= 1.85; y += 0.53) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, 0.55), mat);
+      plank.position.y = y; g.add(plank);
     }
-
-    const doorArchive = createDoor('archive', 'Puerta Archivos Médicos', -2.4, -6, Math.PI / 2, { locked: false });
-    const doorNorth = createDoor('north', 'Puerta Ala Norte', 0, -12.5, 0, { locked: false });
-    const doorRoom13 = createDoor('room13', 'Puerta Habitación 13', 0, -22.5, 0, {
-      locked: true,
-      requiresKey: 'Tarjeta 13',
-      isExitPuzzle: true
+    [[-0.86, -0.24], [0.86, -0.24], [-0.86, 0.24], [0.86, 0.24]].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.9, 0.05), mat);
+      post.position.set(px, 0.95, pz); g.add(post);
     });
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+    walls.push({ minX: x - 0.95, maxX: x + 0.95, minZ: z - 0.35, maxZ: z + 0.35, mesh: g.children[0] });
+  }
 
-    const drSamuel = createDrSamuelModel();
-    drSamuel.position.set(-13.5, 0, -6);
-    drSamuel.rotation.y = Math.PI / 2;
-    worldGroup.add(drSamuel);
+  const H = 3.8;
+  rooms.forEach(r => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), floorMat);
+    floor.rotation.x = -Math.PI / 2; floor.position.set(r.x, 0, r.z); scene.add(floor);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.d), ceilMat);
+    ceil.rotation.x = Math.PI / 2; ceil.position.set(r.x, H, r.z); scene.add(ceil);
+    addLight(r.x, H - 0.35, r.z, r.id === 'room13' ? 0xb82020 : r.id === 'lab' ? 0x5eb370 : 0xb8d4c8, r.id === 'room13' ? 0.9 : 0.85, true);
+  });
 
-    for (let i = 0; i < 4; i++) {
-      const mp = createMissingPatientModel();
-      mp.visible = false;
-      worldGroup.add(mp);
-      missingPatients.push({ mesh: mp, activeTimer: 0, cooldown: 5 + i * 4 });
+  // Paredes del hospital
+  addBox(0, H/2, 5, 10, H, 0.5, wallMat);
+  addBox(-5, H/2, 0, 0.5, H, 10, wallMat);
+  addBox(5, H/2, 0, 0.5, H, 10, wallMat);
+  addBox(-3.5, H/2, -5, 3, H, 0.5, wallMat);
+  addBox(3.5, H/2, -5, 3, H, 0.5, wallMat);
+
+  addBox(-17, H/2, -16, 0.5, H, 22, wallMat);
+  addBox(17, H/2, -16, 0.5, H, 22, wallMat);
+  addBox(-11, H/2, -5, 12, H, 0.5, wallMat);
+  addBox(11, H/2, -5, 12, H, 0.5, wallMat);
+  addBox(-11, H/2, -16, 12, H, 0.5, wallMat);
+  addBox(11, H/2, -16, 12, H, 0.5, wallMat);
+  addBox(-11, H/2, -27, 12, H, 0.5, wallMat);
+  addBox(11, H/2, -27, 12, H, 0.5, wallMat);
+
+  addBox(-6, H/2, -31, 0.5, H, 10, wallMat);
+  addBox(6, H/2, -31, 0.5, H, 10, wallMat);
+  addBox(-5, H/2, -43, 0.5, H, 10, wallMat);
+  addBox(5, H/2, -43, 0.5, H, 10, wallMat);
+  addBox(0, H/2, -48, 10, H, 0.5, wallMat);
+
+  // Puerta de seguridad de Habitación 13
+  const door13Mat = new THREE.MeshStandardMaterial({ color: 0x4a1616, metalness: 0.65, roughness: 0.6 });
+  const door13 = addBox(0, 1.5, -36, 3.2, 3.0, 0.38, door13Mat, true);
+  interactables.push({
+    mesh: door13, label: 'Puerta Habitación 13 (Requiere Tarjeta 13)', type: 'door13', open: false
+  });
+  addBox(-3.8, H/2, -36, 4.4, H, 0.5, wallMat);
+  addBox(3.8, H/2, -36, 4.4, H, 0.5, wallMat);
+
+  // Zona contaminada en Laboratorio
+  const toxicZone = new THREE.Mesh(
+    new THREE.CircleGeometry(3.2, 28),
+    new THREE.MeshBasicMaterial({ color: 0x2ca843, transparent: true, opacity: 0.24 })
+  );
+  toxicZone.rotation.x = -Math.PI / 2; toxicZone.position.set(-11, 0.03, -22);
+  scene.add(toxicZone);
+
+  // Mobiliario realista en las salas
+  const deskMat = new THREE.MeshStandardMaterial({ color: 0x362d26, roughness: 0.85 });
+  addBox(0, 0.5, -1.5, 2.5, 1.0, 1.0, deskMat, true);
+  const cctvScreen = addBox(0, 1.38, -1.62, 1.9, 0.82, 0.14, new THREE.MeshBasicMaterial({ color: 0x154d29 }), false);
+  interactables.push({ mesh: cctvScreen, label: 'Monitor de Cámaras [E]', type: 'cctv' });
+
+  addBox(-12, 0.5, -10, 2.3, 1.0, 1.0, deskMat, true);
+  createHospitalBed(12.5, -22, Math.PI / 2);
+  createShelf(12.5, -10.5, 0);
+  createShelf(-13.5, -22, Math.PI / 2);
+  addBox(0, 1.1, -44, 1.7, 2.2, 1.2, new THREE.MeshStandardMaterial({ color: 0x1a1111, roughness: 0.8 }), true);
+
+  // Documentos tirados en el suelo
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xbcb8aa, roughness: 0.9 });
+  [[-1.2, -12], [1.4, -18], [-9.5, -9], [10.5, -20], [-2.2, -29]].forEach(([px, pz], idx) => {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), paperMat);
+    sheet.rotation.x = -Math.PI / 2; sheet.rotation.z = idx * 0.7;
+    sheet.position.set(px, 0.02, pz); scene.add(sheet);
+  });
+
+  // ===== OBJETOS INTERACTUABLES =====
+  function spawnItem(x, y, z, color, label, type, data = {}) {
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.28, 12),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 })
+    );
+    m.position.set(x, y, z);
+    scene.add(m);
+    const obj = { mesh: m, label, type, data, collected: false };
+    interactables.push(obj);
+    return obj;
+  }
+
+  spawnItem(3.2, 0.6, -1.5, 0x38bdf8, 'Batería de Linterna', 'battery');
+  spawnItem(-11, 1.1, -10, 0xeaeaea, 'Expediente #04 (Dr. Samuel)', 'doc', {
+    title: 'Expediente #04 — Infección Aérea',
+    text: 'Dr. Samuel: "El hongo del Laboratorio provoca tos y pérdida de energía. Solo el Antiviral de la Farmacia puede estabilizar al paciente."'
+  });
+  spawnItem(12, 1.0, -10, 0x4ade80, 'Antiviral (Cura Tos/Infección)', 'med', { cure: 'cough', name: 'Antiviral' });
+  spawnItem(12, 1.0, -22, 0xa78bfa, 'Analgésico (Cura Mareos)', 'med', { cure: 'dizzy', name: 'Analgésico' });
+  spawnItem(3.0, 0.6, -24, 0x38bdf8, 'Batería de Linterna', 'battery');
+  spawnItem(-3.5, 0.8, -31, 0xf59e0b, 'Extintor (Aturdir Paciente 13)', 'stunitem', { name: 'Extintor' });
+  spawnItem(2.8, 0.8, -31, 0xfacc15, 'Tarjeta de Acceso 13', 'key13', { name: 'Tarjeta 13' });
+  spawnItem(-10, 1.0, -22, 0xeaeaea, 'Grabación de Voz #2', 'doc', {
+    title: 'Grabación — Dr. Samuel',
+    text: '"No te quedes quieto demasiado tiempo. El espacio mismo en este hospital está fracturado. Si el Paciente 13 te persigue, atúrdelo con [G] o agáchate con [C]."'
+  });
+  spawnItem(0, 1.2, -42.5, 0xef4444, 'Salida de Emergencia (Escapar)', 'escape');
+
+  // ===== PERSONAJES 3D ARTICULADOS Y PROPORCIONADOS =====
+  function createRealisticHumanoid(skinColor, clothColor, tall = 1) {
+    const g = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.75 });
+    const cloth = new THREE.MeshStandardMaterial({ color: clothColor, roughness: 0.88 });
+
+    // Pelvis y torso más orgánicos
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.24 * tall, 12), cloth);
+    pelvis.position.y = 0.92 * tall; g.add(pelvis);
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.68 * tall, 14), cloth);
+    torso.scale.set(1.1, 1, 0.72);
+    torso.position.y = 1.35 * tall; g.add(torso);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14 * tall, 10), skin);
+    neck.position.y = 1.74 * tall; g.add(neck);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165 * tall, 14, 14), skin);
+    head.scale.set(0.88, 1.12, 0.96);
+    head.position.y = 1.94 * tall; g.add(head);
+
+    // Brazos con hombro y antebrazo
+    function makeLimb(xOff, len, radius, mat) {
+      const pivot = new THREE.Group();
+      pivot.position.set(xOff, 1.62 * tall, 0);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.1, radius, len * 0.5, 10), mat);
+      upper.position.y = -len * 0.25; pivot.add(upper);
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.95, radius * 0.75, len * 0.5, 10), mat);
+      lower.position.y = -len * 0.75; pivot.add(lower);
+      g.add(pivot);
+      return pivot;
     }
 
-    const patient13Model = createPatient13Model();
-    scene.add(patient13Model.group);
+    const lArm = makeLimb(-0.34, 0.92 * tall, 0.062, skin);
+    const rArm = makeLimb(0.34, 0.92 * tall, 0.062, skin);
+    const lLeg = makeLimb(-0.14, 0.88 * tall, 0.082, cloth);
+    lLeg.position.y = 0.88 * tall;
+    const rLeg = makeLimb(0.14, 0.88 * tall, 0.082, cloth);
+    rLeg.position.y = 0.88 * tall;
 
-    const docData = [
-      {
-        id: 'doc1',
-        title: 'Nota clínica — Dr. Samuel (14/10)',
-        meta: 'Grabación de voz #01 • Recepción',
-        body: '“El Sujeto 13 no responde al sedante estándar. Sus articulaciones se extienden sin desgarro visible y percibe el movimiento en la oscuridad. Si oyes pasos irregulares, no corras si ya estás cerca: apaga la luz y agáchate.”'
-      },
-      {
-        id: 'doc2',
-        title: 'Registro de aislamiento — Habitación 13',
-        meta: 'Expediente Médico #02 • Pasillo Este',
-        body: '“Se selló la Habitación 13 tras el apagón del ala psiquiátrica. El código de respaldo del panel está anotado en las iniciales del pabellón: TRES-UNO-TRES (313), aunque la tarjeta maestra quedó en el ala oeste.”'
-      },
-      {
-        id: 'doc3',
-        title: 'Cinta de audio — Dr. Samuel',
-        meta: 'Grabación de voz #03 • Archivos',
-        body: '“Alex, si estás leyendo esto, la pulsera en tu muñeca sigue activa. Los pacientes desaparecidos no atacan, pero su presencia anuncia que algo más está recorriendo el pasillo. Usa objetos del entorno para aturdirlo si te acorrala.”'
-      },
-      {
-        id: 'doc4',
-        title: 'Informe final — Dr. Samuel',
-        meta: 'Expediente Médico #04 • Sector Norte',
-        body: '“La puerta de la Habitación 13 puede abrirse con la Tarjeta 13 o resolviendo su cerradura numérica. Mantén distancia, vigila la batería de tu linterna y no agotes tu aliento.”'
-      }
-    ];
+    return { group: g, lArm, rArm, lLeg, rLeg, head };
+  }
 
-    function addPickup(type, label, x, z, extra = {}) {
-      const color =
-        type === 'battery' ? 0xf2c35c :
-        type === 'key' ? 0x57b8ff :
-        type === 'stunItem' ? 0xc86464 : 0xe8d59e;
+  // Paciente 13 (alto, delgado, piel pálida, rostro oscuro inquietante)
+  const p13 = createRealisticHumanoid(0x8d918b, 0x1c1a1a, 1.26);
+  const p13Eyes = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.03), new THREE.MeshBasicMaterial({ color: 0xe62e2e }));
+  p13Eyes.position.set(0, 0.02, 0.145); p13.head.add(p13Eyes);
+  p13.group.position.set(0, 0, -24);
+  scene.add(p13.group);
 
-      const geom =
-        type === 'battery' ? new THREE.CylinderGeometry(0.08, 0.08, 0.24, 10) :
-        type === 'key' ? new THREE.BoxGeometry(0.22, 0.04, 0.14) :
-        type === 'stunItem' ? new THREE.CylinderGeometry(0.05, 0.05, 0.45, 8) :
-        new THREE.BoxGeometry(0.28, 0.03, 0.36);
+  const monsterAI = {
+    state: 'PATROL',
+    stunTimer: 0,
+    waypoints: [
+      new THREE.Vector3(0, 0, -14),
+      new THREE.Vector3(-10, 0, -10),
+      new THREE.Vector3(10, 0, -10),
+      new THREE.Vector3(-10, 0, -22),
+      new THREE.Vector3(10, 0, -22),
+      new THREE.Vector3(0, 0, -30)
+    ],
+    wpIndex: 0,
+    lastKnown: new THREE.Vector3()
+  };
 
-      const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.5 });
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.position.set(x, 0.55, z);
-      if (type === 'stunItem') mesh.rotation.z = Math.PI / 2;
-      mesh.castShadow = true;
-      worldGroup.add(mesh);
+  // Doctor Samuel
+  const drSamuel = createRealisticHumanoid(0xc9ab93, 0xe8ece8, 1.0);
+  drSamuel.group.position.set(-10, 0, -11);
+  drSamuel.group.visible = false;
+  scene.add(drSamuel.group);
 
-      pickups.push({ type, label, mesh, x, z, collected: false, ...extra });
-    }
+  // Pacientes desaparecidos
+  const ghosts = [
+    createRealisticHumanoid(0x747d78, 0xbec4be, 0.98),
+    createRealisticHumanoid(0x747d78, 0xbec4be, 1.02)
+  ];
+  ghosts[0].group.position.set(11, 0, -12);
+  ghosts[1].group.position.set(-11, 0, -24);
+  ghosts.forEach(g => { g.group.visible = false; scene.add(g.group); });
 
-    function populatePickups() {
-      pickups.forEach(p => worldGroup.remove(p.mesh));
-      pickups.length = 0;
+  // ===== MONITOR DE CÁMARAS EN TIEMPO REAL ESTILO FNAF =====
+  const cctvCanvas = document.getElementById('cctv-live-canvas');
+  const cctvCtx = cctvCanvas.getContext('2d');
+  let activeCamIndex = 0;
+  const cctvCams = rooms.slice(1, 7); // 6 cámaras: Pasillo, Recepción, Farmacia, Laboratorio, Habitaciones, Sótano
 
-      addPickup('doc', 'Expediente Dr. Samuel #1', -1.2, 10, { docIndex: 0 });
-      addPickup('battery', 'Batería de Linterna', 1.2, 12);
-      addPickup('stunItem', 'Tubo Metálico (Aturdir)', -1.2, 3);
-      addPickup('doc', 'Registro Habitación 13', 1.2, -2, { docIndex: 1 });
-      addPickup('battery', 'Batería de Linterna', -7, -6);
-      addPickup('doc', 'Grabación Dr. Samuel #3', -12.5, -5.5, { docIndex: 2 });
-      addPickup('key', 'Tarjeta 13', 11.5, -6, { keyName: 'Tarjeta 13' });
-      addPickup('stunItem', 'Frasco Sedante / Objeto', 1.2, -10);
-      addPickup('battery', 'Batería de Linterna', -1.2, -16);
-      addPickup('doc', 'Informe Final Dr. Samuel', 1.2, -20, { docIndex: 3 });
-    }
-
-    const state = {
-      mode: 'menu',
-      stamina: 100,
-      battery: 100,
-      flashlightOn: true,
-      crouching: false,
-      keys: [],
-      batteries: 1,
-      stunItems: 1,
-      docsFound: [],
-      puzzleSolved: false,
-      stunCooldown: 0,
-      playerPos: new THREE.Vector3(0, 1.65, 18),
-      yaw: 0,
-      pitch: 0,
-      bobTimer: 0,
-      stepTimer: 0,
-      heartbeatTimer: 0,
-      options: {
-        volume: 0.7,
-        sensitivity: 1.0,
-        brightness: 1.0
-      },
-      monster: {
-        pos: new THREE.Vector3(0, 0, -14),
-        aiState: 'patrol',
-        targetPos: new THREE.Vector3(0, 0, 4),
-        stunTimer: 0,
-        attackCooldown: 0,
-        animTime: 0
-      }
-    };
-
-    const input = {
-      forward: false,
-      backward: false,
-      left: false,
-      right: false,
-      sprint: false,
-      crouch: false
-    };
-
-    const ui = {
-      mainMenu: document.getElementById('main-menu'),
-      hud: document.getElementById('hud'),
-      pauseMenu: document.getElementById('pause-menu'),
-      optionsMenu: document.getElementById('options-menu'),
-      endMenu: document.getElementById('end-menu'),
-      docModal: document.getElementById('doc-modal'),
-      btnContinue: document.getElementById('btn-continue'),
-      staminaFill: document.getElementById('stamina-fill'),
-      staminaText: document.getElementById('stamina-text'),
-      batteryFill: document.getElementById('battery-fill'),
-      batteryText: document.getElementById('battery-text'),
-      badgeLight: document.getElementById('badge-light'),
-      badgeStealth: document.getElementById('badge-stealth'),
-      badgeStun: document.getElementById('badge-stun'),
-      invKeys: document.getElementById('inv-keys'),
-      invBatteries: document.getElementById('inv-batteries'),
-      invItems: document.getElementById('inv-items'),
-      invDocs: document.getElementById('inv-docs'),
-      invPuzzle: document.getElementById('inv-puzzle'),
-      prompt: document.getElementById('interaction-prompt'),
-      banner: document.getElementById('message-banner'),
-      vignette: document.getElementById('threat-vignette'),
-      damageFlash: document.getElementById('damage-flash'),
-      pointerHint: document.getElementById('pointer-hint')
-    };
-
-    let bannerTimeout = null;
-    function showMessage(text, duration = 3200) {
-      ui.banner.textContent = text;
-      ui.banner.style.display = 'block';
-      clearTimeout(bannerTimeout);
-      bannerTimeout = setTimeout(() => {
-        ui.banner.style.display = 'none';
-      }, duration);
-    }
-
-    function updateSaveButton() {
-      ui.btnContinue.disabled = !localStorage.getItem(SAVE_KEY);
-    }
-
-    function saveGame() {
-      const payload = {
-        stamina: state.stamina,
-        battery: state.battery,
-        flashlightOn: state.flashlightOn,
-        keys: state.keys,
-        batteries: state.batteries,
-        stunItems: state.stunItems,
-        docsFound: state.docsFound,
-        puzzleSolved: state.puzzleSolved,
-        playerPos: [state.playerPos.x, state.playerPos.y, state.playerPos.z],
-        yaw: state.yaw,
-        monsterPos: [state.monster.pos.x, state.monster.pos.y, state.monster.pos.z],
-        collectedIndices: pickups.map(p => p.collected)
+  function buildCctvButtons() {
+    const wrap = document.getElementById('cctv-cam-buttons');
+    wrap.innerHTML = '';
+    cctvCams.forEach((r, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'cam-btn' + (idx === activeCamIndex ? ' active' : '');
+      btn.textContent = `CAM-0${idx + 1} ${r.name}`;
+      btn.onclick = () => {
+        activeCamIndex = idx;
+        playCamStatic();
+        buildCctvButtons();
       };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      updateSaveButton();
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderCctvFeed(now) {
+    if (state.mode !== 'cctv') return;
+    const camRoom = cctvCams[activeCamIndex];
+    const w = cctvCanvas.width, h = cctvCanvas.height;
+    cctvCtx.fillStyle = '#040a05';
+    cctvCtx.fillRect(0, 0, w, h);
+
+    // Perspectiva de sala realista en visión nocturna verdosa
+    const horizonY = h * 0.42;
+    cctvCtx.strokeStyle = 'rgba(110, 255, 140, 0.25)';
+    cctvCtx.lineWidth = 2;
+    cctvCtx.strokeRect(w * 0.22, h * 0.16, w * 0.56, h * 0.64);
+    cctvCtx.beginPath();
+    cctvCtx.moveTo(0, 0); cctvCtx.lineTo(w * 0.22, h * 0.16);
+    cctvCtx.moveTo(w, 0); cctvCtx.lineTo(w * 0.78, h * 0.16);
+    cctvCtx.moveTo(0, h); cctvCtx.lineTo(w * 0.22, h * 0.80);
+    cctvCtx.moveTo(w, h); cctvCtx.lineTo(w * 0.78, h * 0.80);
+    cctvCtx.stroke();
+
+    // Siluetas de mobiliario según la sala observada
+    cctvCtx.fillStyle = 'rgba(70, 190, 100, 0.16)';
+    if (camRoom.id === 'reception') cctvCtx.fillRect(w * 0.28, h * 0.56, w * 0.26, h * 0.16);
+    if (camRoom.id === 'pharmacy' || camRoom.id === 'lab') cctvCtx.fillRect(w * 0.62, h * 0.34, w * 0.14, h * 0.38);
+    if (camRoom.id === 'rooms') cctvCtx.fillRect(w * 0.42, h * 0.58, w * 0.24, h * 0.14);
+
+    // Detectar si el Paciente 13 está en esta sala y dibujarlo en la cámara
+    const p13Room = getCurrentRoom(p13.group.position.x, p13.group.position.z);
+    const present = p13Room && p13Room.id === camRoom.id;
+    const vp = document.getElementById('cctv-viewport');
+    const alertEl = document.getElementById('cctv-alert');
+
+    if (present) {
+      vp.classList.add('alert-cam');
+      alertEl.textContent = '⚠ SUJETO DETECTADO EN CÁMARA';
+      const mx = w * 0.5 + Math.sin(now * 0.002) * 35;
+      const my = h * 0.48;
+      cctvCtx.fillStyle = 'rgba(255, 85, 85, 0.78)';
+      // Cabeza y torso largo del Paciente 13
+      cctvCtx.beginPath(); cctvCtx.arc(mx, my - 58, 14, 0, Math.PI * 2); cctvCtx.fill();
+      cctvCtx.fillRect(mx - 13, my - 42, 26, 74);
+      cctvCtx.fillRect(mx - 22, my - 38, 7, 68);
+      cctvCtx.fillRect(mx + 15, my - 38, 7, 68);
+      cctvCtx.fillRect(mx - 11, my + 32, 8, 56);
+      cctvCtx.fillRect(mx + 3, my + 32, 8, 56);
+      // Ojos brillantes
+      cctvCtx.fillStyle = '#ff1a1a';
+      cctvCtx.fillRect(mx - 6, my - 60, 4, 3);
+      cctvCtx.fillRect(mx + 2, my - 60, 4, 3);
+    } else {
+      vp.classList.remove('alert-cam');
+      alertEl.textContent = 'SIN ANOMALÍAS';
     }
 
-    function loadGame() {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return false;
-      try {
-        const d = JSON.parse(raw);
-        populatePickups();
-        state.stamina = d.stamina ?? 100;
-        state.battery = d.battery ?? 100;
-        state.flashlightOn = d.flashlightOn ?? true;
-        state.keys = d.keys ?? [];
-        state.batteries = d.batteries ?? 0;
-        state.stunItems = d.stunItems ?? 0;
-        state.docsFound = d.docsFound ?? [];
-        state.puzzleSolved = d.puzzleSolved ?? false;
-        state.playerPos.set(d.playerPos[0], d.playerPos[1], d.playerPos[2]);
-        state.yaw = d.yaw ?? 0;
-        state.monster.pos.set(d.monsterPos[0], d.monsterPos[1], d.monsterPos[2]);
-        state.monster.aiState = 'patrol';
-        state.monster.stunTimer = 0;
-        if (Array.isArray(d.collectedIndices)) {
-          d.collectedIndices.forEach((col, i) => {
-            if (pickups[i] && col) {
-              pickups[i].collected = true;
-              pickups[i].mesh.visible = false;
-            }
-          });
-        }
-        doorRoom13.locked = !state.puzzleSolved;
-        doorRoom13.panel.material = doorRoom13.locked ? lockedDoorMat : doorMat;
-        return true;
-      } catch {
-        return false;
+    // Grano y barrido de señal CCTV
+    for (let i = 0; i < 240; i++) {
+      cctvCtx.fillStyle = `rgba(140, 255, 160, ${Math.random() * 0.14})`;
+      cctvCtx.fillRect(Math.random() * w, Math.random() * h, 3, 2);
+    }
+    const barY = (now * 0.14) % h;
+    cctvCtx.fillStyle = 'rgba(130, 255, 150, 0.08)';
+    cctvCtx.fillRect(0, barY, w, 16);
+
+    document.getElementById('cctv-cam-name').textContent = `CAM-0${activeCamIndex + 1} // ${camRoom.name}`;
+    document.getElementById('cctv-room-details').textContent =
+      present ? 'SEÑAL INESTABLE — MOVIMIENTO HOSTIL CERCA DEL LENTE' : 'ESTABLE — ILUMINACIÓN DE EMERGENCIA ACTIVA';
+    const sec = Math.floor((now / 1000) % 60).toString().padStart(2, '0');
+    const min = Math.floor((now / 60000) % 60).toString().padStart(2, '0');
+    document.getElementById('cctv-clock').textContent = `REC // 00:${min}:${sec}`;
+  }
+
+  // ===== ESTADO DEL JUGADOR =====
+  const state = {
+    mode: 'menu',
+    health: 100,
+    stamina: 100,
+    battery: 100,
+    flashlightOn: true,
+    crouching: false,
+    yaw: 0,
+    pitch: 0,
+    pos: new THREE.Vector3(0, 1.65, 2.5),
+    stillTimer: 0,
+    stepTimer: 0,
+    heartTimer: 0,
+    infections: { cough: false, dizzy: false },
+    infectionTick: 0,
+    hasKey13: false,
+    stunCharges: 0,
+    inventory: [],
+    docs: []
+  };
+
+  const keys = {};
+  window.addEventListener('keydown', e => {
+    keys[e.code] = true;
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (state.mode === 'playing') openPause();
+      else if (state.mode === 'paused') closePause();
+      else if (state.mode === 'modal' || state.mode === 'cctv') closeAllModals();
+    }
+    if (state.mode === 'playing') {
+      if (e.code === 'KeyF') {
+        state.flashlightOn = !state.flashlightOn;
+        playTone(620, 0.05, 'square', 0.06);
       }
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') state.crouching = !state.crouching;
+      if (e.code === 'KeyE') tryInteract();
+      if (e.code === 'KeyG') tryStun();
+      if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); openInventory(); }
+    } else if ((state.mode === 'modal' || state.mode === 'cctv') && (e.code === 'Tab' || e.code === 'KeyI' || e.code === 'KeyE')) {
+      e.preventDefault(); closeAllModals();
     }
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-    function resetNewGame() {
-      populatePickups();
-      state.stamina = 100;
-      state.battery = 100;
-      state.flashlightOn = true;
-      state.crouching = false;
-      state.keys = [];
-      state.batteries = 1;
-      state.stunItems = 1;
-      state.docsFound = [];
-      state.puzzleSolved = false;
-      state.stunCooldown = 0;
-      state.playerPos.set(0, 1.65, 18);
-      state.yaw = 0;
-      state.pitch = 0;
-      state.monster.pos.set(0, 0, -14);
-      state.monster.aiState = 'patrol';
-      state.monster.targetPos.set(0, 0, 5);
-      state.monster.stunTimer = 0;
-      state.monster.attackCooldown = 0;
-
-      doors.forEach(d => {
-        d.open = false;
-        d.blocked = false;
-        d.blockTimer = 0;
-        d.group.rotation.y = (d.id === 'archive') ? Math.PI / 2 : 0;
-        d.locked = !!d.isExitPuzzle;
-        d.panel.material = d.locked ? lockedDoorMat : doorMat;
-      });
-
-      showMessage('Has despertado en el pasillo del hospital. Encuentra la salida de la Habitación 13.', 4200);
+  window.addEventListener('mousemove', e => {
+    if (state.mode === 'playing' && document.pointerLockElement === renderer.domElement) {
+      state.yaw -= e.movementX * mouseSens;
+      state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch - e.movementY * mouseSens));
     }
+  });
+  renderer.domElement.addEventListener('click', () => {
+    initAudio();
+    if (state.mode === 'playing') {
+      if (document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock();
+      else tryStun();
+    }
+  });
 
-    function enterPlayingMode() {
-      sound.init();
-      state.mode = 'playing';
-      ui.mainMenu.style.display = 'none';
-      ui.pauseMenu.style.display = 'none';
-      ui.optionsMenu.style.display = 'none';
-      ui.endMenu.style.display = 'none';
-      ui.docModal.style.display = 'none';
-      ui.hud.style.display = 'block';
+  // ===== UI Y MENÚS =====
+  const msgBox = document.getElementById('message-box');
+  let msgTimeout = null;
+  function showMsg(text, dur = 3600) {
+    msgBox.textContent = text;
+    msgBox.style.opacity = '1';
+    clearTimeout(msgTimeout);
+    msgTimeout = setTimeout(() => { msgBox.style.opacity = '0'; }, dur);
+  }
+
+  function closeAllModals() {
+    document.getElementById('inventory-menu').classList.add('hidden');
+    document.getElementById('cctv-panel').classList.add('hidden');
+    document.getElementById('options-menu').classList.add('hidden');
+    state.mode = 'playing';
+  }
+
+  function startGame(loadSave = false) {
+    initAudio();
+    if (loadSave) {
       try {
-        canvas.requestPointerLock();
+        const s = JSON.parse(localStorage.getItem('hab13_save'));
+        if (s) {
+          Object.assign(state, s);
+          state.pos = new THREE.Vector3(s.px, s.py, s.pz);
+        }
       } catch {}
+    } else {
+      state.health = 100; state.stamina = 100; state.battery = 100;
+      state.flashlightOn = true; state.crouching = false;
+      state.yaw = 0; state.pitch = 0;
+      state.pos.set(0, 1.65, 2.5);
+      state.stillTimer = 0;
+      state.infections = { cough: false, dizzy: false };
+      state.hasKey13 = false; state.stunCharges = 0;
+      state.inventory = []; state.docs = [];
+      p13.group.position.set(0, 0, -24);
+      monsterAI.state = 'PATROL';
+      door13.visible = true;
+      interactables.forEach(i => { i.collected = false; if (i.mesh) i.mesh.visible = true; });
     }
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('pause-menu').classList.add('hidden');
+    document.getElementById('end-menu').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    state.mode = 'playing';
+    showMsg('Sala de Control. Usa el monitor [E] para vigilar al Paciente 13 y busca la Tarjeta 13.');
+  }
 
-    function openPauseMenu() {
-      if (state.mode !== 'playing') return;
-      state.mode = 'paused';
-      saveGame();
-      ui.pauseMenu.style.display = 'flex';
-      if (document.pointerLockElement) {
-        try { document.exitPointerLock(); } catch {}
+  function saveGame() {
+    localStorage.setItem('hab13_save', JSON.stringify({
+      health: state.health, stamina: state.stamina, battery: state.battery,
+      flashlightOn: state.flashlightOn, px: state.pos.x, py: state.pos.y, pz: state.pos.z,
+      infections: state.infections, hasKey13: state.hasKey13, stunCharges: state.stunCharges,
+      inventory: state.inventory, docs: state.docs
+    }));
+    document.getElementById('btn-continue').disabled = false;
+  }
+
+  function openPause() {
+    state.mode = 'paused';
+    document.exitPointerLock();
+    document.getElementById('pause-menu').classList.remove('hidden');
+  }
+  function closePause() {
+    document.getElementById('pause-menu').classList.add('hidden');
+    state.mode = 'playing';
+  }
+
+  function openInventory() {
+    state.mode = 'modal'; document.exitPointerLock();
+    const invEl = document.getElementById('inv-items');
+    invEl.innerHTML = '';
+    if (state.inventory.length === 0) invEl.innerHTML = '<div class="item-row">Inventario vacío</div>';
+    state.inventory.forEach((it, idx) => {
+      const row = document.createElement('div');
+      row.className = 'item-row';
+      row.innerHTML = `<span>${it.name}</span>`;
+      if (it.cure) {
+        const b = document.createElement('button');
+        b.className = 'btn'; b.style.padding = '4px 10px'; b.style.fontSize = '0.75rem';
+        b.textContent = 'USAR';
+        b.onclick = () => {
+          state.infections[it.cure] = false;
+          state.health = Math.min(100, state.health + 20);
+          state.inventory.splice(idx, 1);
+          playPickup();
+          showMsg(`Usaste ${it.name}. Síntomas controlados.`);
+          openInventory();
+        };
+        row.appendChild(b);
       }
+      invEl.appendChild(row);
+    });
+    const docsEl = document.getElementById('inv-docs');
+    docsEl.innerHTML = '';
+    if (state.docs.length === 0) docsEl.innerHTML = '<div class="item-row">No has encontrado documentos aún.</div>';
+    state.docs.forEach(d => {
+      const row = document.createElement('div');
+      row.className = 'item-row'; row.style.flexDirection = 'column'; row.style.alignItems = 'flex-start';
+      row.innerHTML = `<b style="color:#e6c24c">${d.title}</b><span style="color:#ccc; margin-top:4px">${d.text}</span>`;
+      docsEl.appendChild(row);
+    });
+    document.getElementById('inv-status').textContent =
+      `Salud: ${Math.round(state.health)}% | Tarjeta 13: ${state.hasKey13 ? 'Sí' : 'No'} | Cargas de aturdimiento: ${state.stunCharges}`;
+    document.getElementById('inventory-menu').classList.remove('hidden');
+  }
+
+  function openCCTV() {
+    initAudio();
+    state.mode = 'cctv';
+    document.exitPointerLock();
+    playCamStatic();
+    buildCctvButtons();
+    document.getElementById('cctv-panel').classList.remove('hidden');
+  }
+
+  function endGame(victory, desc) {
+    state.mode = 'end'; document.exitPointerLock();
+    document.getElementById('end-title').textContent = victory ? 'HAS ESCAPADO' : 'HAS MUERTO';
+    document.getElementById('end-title').style.color = victory ? '#4ade80' : '#ef4444';
+    document.getElementById('end-desc').textContent = desc;
+    document.getElementById('end-menu').classList.remove('hidden');
+  }
+
+  if (localStorage.getItem('hab13_save')) document.getElementById('btn-continue').disabled = false;
+  document.getElementById('btn-play').onclick = () => startGame(false);
+  document.getElementById('btn-continue').onclick = () => startGame(true);
+  document.getElementById('btn-options').onclick = () => { initAudio(); document.getElementById('options-menu').classList.remove('hidden'); };
+  document.getElementById('btn-pause-options').onclick = () => { document.getElementById('options-menu').classList.remove('hidden'); };
+  document.getElementById('btn-close-options').onclick = () => { document.getElementById('options-menu').classList.add('hidden'); };
+  document.getElementById('btn-exit').onclick = () => { showMsg('Cierra esta pestaña para salir.'); };
+  document.getElementById('btn-resume').onclick = closePause;
+  document.getElementById('btn-restart').onclick = () => startGame(false);
+  document.getElementById('btn-main-menu').onclick = () => {
+    state.mode = 'menu'; document.getElementById('pause-menu').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden'); document.getElementById('main-menu').classList.remove('hidden');
+  };
+  document.getElementById('btn-close-inv').onclick = closeAllModals;
+  document.getElementById('btn-close-cctv').onclick = () => { playCamStatic(); closeAllModals(); };
+  document.getElementById('btn-end-restart').onclick = () => startGame(false);
+  document.getElementById('btn-end-menu').onclick = () => {
+    state.mode = 'menu'; document.getElementById('end-menu').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden'); document.getElementById('main-menu').classList.remove('hidden');
+  };
+  document.getElementById('opt-volume').oninput = e => setVolume(parseFloat(e.target.value));
+  document.getElementById('opt-sens').oninput = e => mouseSens = parseFloat(e.target.value);
+
+  // ===== INTERACCIÓN Y COMBATE =====
+  function getNearestInteractable() {
+    let best = null, minD = 3.2;
+    for (const it of interactables) {
+      if (it.collected || !it.mesh.visible) continue;
+      const d = it.mesh.position.distanceTo(state.pos);
+      if (d < minD) { minD = d; best = it; }
     }
+    return best;
+  }
 
-    function endGame(victory, reason) {
-      state.mode = 'ended';
-      ui.hud.style.display = 'none';
-      ui.endMenu.style.display = 'flex';
-      if (document.pointerLockElement) {
-        try { document.exitPointerLock(); } catch {}
-      }
-      document.getElementById('end-title').textContent = victory ? 'HAS ESCAPADO — HABITACIÓN 13' : 'ATRAPADO POR PACIENTE 13';
-      document.getElementById('end-desc').textContent = reason;
-    }
-
-    document.getElementById('btn-play').addEventListener('click', () => {
-      sound.playClick(680);
-      resetNewGame();
-      enterPlayingMode();
-    });
-
-    document.getElementById('btn-continue').addEventListener('click', () => {
-      sound.playClick(680);
-      if (loadGame()) {
-        showMessage('Partida continuada.', 2200);
-        enterPlayingMode();
-      }
-    });
-
-    document.getElementById('btn-options-main').addEventListener('click', () => {
-      sound.playClick();
-      ui.optionsMenu.style.display = 'flex';
-    });
-
-    document.getElementById('btn-options-pause').addEventListener('click', () => {
-      sound.playClick();
-      ui.optionsMenu.style.display = 'flex';
-    });
-
-    document.getElementById('btn-close-options').addEventListener('click', () => {
-      sound.playClick();
-      ui.optionsMenu.style.display = 'none';
-    });
-
-    document.getElementById('btn-exit-main').addEventListener('click', () => {
-      sound.playClick(320);
-      showMessage('Cierra la pestaña o ventana del navegador para salir por completo.', 3600);
-    });
-
-    document.getElementById('btn-resume').addEventListener('click', () => {
-      sound.playClick(640);
-      enterPlayingMode();
-    });
-
-    document.getElementById('btn-restart').addEventListener('click', () => {
-      sound.playClick(540);
-      resetNewGame();
-      enterPlayingMode();
-    });
-
-    document.getElementById('btn-main-menu').addEventListener('click', () => {
-      sound.playClick(420);
-      saveGame();
-      state.mode = 'menu';
-      ui.pauseMenu.style.display = 'none';
-      ui.hud.style.display = 'none';
-      ui.mainMenu.style.display = 'flex';
-    });
-
-    document.getElementById('btn-close-doc').addEventListener('click', () => {
-      sound.playClick();
-      ui.docModal.style.display = 'none';
-      if (state.mode === 'doc') {
-        enterPlayingMode();
-      }
-    });
-
-    document.getElementById('btn-end-restart').addEventListener('click', () => {
-      sound.playClick();
-      resetNewGame();
-      enterPlayingMode();
-    });
-
-    document.getElementById('btn-end-menu').addEventListener('click', () => {
-      sound.playClick();
-      state.mode = 'menu';
-      ui.endMenu.style.display = 'none';
-      ui.mainMenu.style.display = 'flex';
-    });
-
-    const volSlider = document.getElementById('opt-volume');
-    const sensSlider = document.getElementById('opt-sens');
-    const brightSlider = document.getElementById('opt-bright');
-
-    volSlider.addEventListener('input', () => {
-      const v = parseFloat(volSlider.value) / 100;
-      state.options.volume = v;
-      document.getElementById('val-volume').textContent = `${volSlider.value}%`;
-      sound.setVolume(v);
-    });
-
-    sensSlider.addEventListener('input', () => {
-      state.options.sensitivity = parseFloat(sensSlider.value);
-      document.getElementById('val-sens').textContent = `${state.options.sensitivity.toFixed(1)}x`;
-    });
-
-    brightSlider.addEventListener('input', () => {
-      state.options.brightness = parseFloat(brightSlider.value);
-      document.getElementById('val-bright').textContent = `${state.options.brightness.toFixed(1)}x`;
-      ambientLight.intensity = 0.65 * state.options.brightness;
-      renderer.toneMappingExposure = state.options.brightness;
-    });
-
-    canvas.addEventListener('click', () => {
-      if (state.mode === 'playing' && document.pointerLockElement !== canvas) {
-        sound.init();
-        try { canvas.requestPointerLock(); } catch {}
-      }
-    });
-
-    document.addEventListener('pointerlockchange', () => {
-      ui.pointerHint.style.display = document.pointerLockElement === canvas ? 'none' : 'block';
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (state.mode !== 'playing') return;
-      if (document.pointerLockElement === canvas) {
-        const s = 0.0022 * state.options.sensitivity;
-        state.yaw -= e.movementX * s;
-        state.pitch -= e.movementY * s;
-        state.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, state.pitch));
-      }
-    });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (state.mode === 'playing') {
-          openPauseMenu();
-          return;
-        } else if (state.mode === 'paused') {
-          enterPlayingMode();
-          return;
-        }
-      }
-
-      if (state.mode !== 'playing') return;
-
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          input.forward = true;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          input.backward = true;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          input.left = true;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          input.right = true;
-          break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
-          input.sprint = true;
-          break;
-        case 'KeyC':
-        case 'ControlLeft':
-          input.crouch = true;
-          state.crouching = true;
-          break;
-        case 'KeyF':
-          if (state.battery > 0) {
-            state.flashlightOn = !state.flashlightOn;
-            sound.playClick(state.flashlightOn ? 840 : 420, 0.04);
-            showMessage(state.flashlightOn ? 'Linterna encendida.' : 'Linterna apagada (mayor sigilo).', 1400);
-          } else {
-            showMessage('Sin batería en la linterna. Presiona R para recargar.', 2000);
-          }
-          break;
-        case 'KeyR':
-          if (state.batteries > 0 && state.battery < 100) {
-            state.batteries -= 1;
-            state.battery = 100;
-            sound.playClick(760, 0.08);
-            showMessage('Batería de linterna recargada al 100%.', 2000);
-          }
-          break;
-        case 'KeyE':
-          handleInteractOrDefend();
-          break;
-        case 'KeyQ':
-          handleBlockDoor();
-          break;
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      switch (e.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          input.forward = false;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          input.backward = false;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          input.left = false;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          input.right = false;
-          break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
-          input.sprint = false;
-          break;
-        case 'KeyC':
-        case 'ControlLeft':
-          input.crouch = false;
-          state.crouching = false;
-          break;
-      }
-    });
-
-    function findNearestPickup(maxDist = 2.6) {
-      let best = null;
-      let bestD = maxDist;
-      for (const p of pickups) {
-        if (p.collected) continue;
-        const d = Math.hypot(p.x - state.playerPos.x, p.z - state.playerPos.z);
-        if (d < bestD) {
-          bestD = d;
-          best = p;
-        }
-      }
-      return best;
-    }
-
-    function findNearestDoor(maxDist = 2.8) {
-      let best = null;
-      let bestD = maxDist;
-      for (const d of doors) {
-        const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
-        if (dist < bestD) {
-          bestD = dist;
-          best = d;
-        }
-      }
-      return best;
-    }
-
-    function handleBlockDoor() {
-      const door = findNearestDoor(2.9);
-      if (!door) {
-        showMessage('Acércate a una puerta para bloquearla.', 1600);
-        return;
-      }
-      door.open = false;
-      door.blocked = true;
-      door.blockTimer = 10;
-      door.group.rotation.y = (door.id === 'archive') ? Math.PI / 2 : 0;
-      sound.playClick(260, 0.12, 'square');
-      showMessage(`Has atrancado "${door.label}" por 10 segundos.`, 2200);
-    }
-
-    function handleInteractOrDefend() {
-      const pickup = findNearestPickup(2.5);
-      if (pickup) {
-        pickup.collected = true;
-        pickup.mesh.visible = false;
-        sound.playClick(920, 0.07);
-
-        if (pickup.type === 'battery') {
-          state.batteries += 1;
-          showMessage('Recogiste una batería de linterna (pulsa R para usar).', 2200);
-        } else if (pickup.type === 'key') {
-          if (!state.keys.includes(pickup.keyName)) state.keys.push(pickup.keyName);
-          showMessage(`Recogiste: ${pickup.keyName}.`, 2400);
-        } else if (pickup.type === 'stunItem') {
-          state.stunItems += 1;
-          showMessage('Recogiste objeto defensivo para aturdir a Paciente 13 (E cerca de él).', 2600);
-        } else if (pickup.type === 'doc') {
-          const info = docData[pickup.docIndex];
-          if (!state.docsFound.includes(info.id)) state.docsFound.push(info.id);
-          sound.playVoiceMemo();
-          state.mode = 'doc';
-          if (document.pointerLockElement) {
-            try { document.exitPointerLock(); } catch {}
-          }
-          document.getElementById('doc-meta').textContent = info.meta;
-          document.getElementById('doc-title').textContent = info.title;
-          document.getElementById('doc-body').textContent = info.body;
-          ui.docModal.style.display = 'flex';
-        }
-        return;
-      }
-
-      const distMonster = Math.hypot(
-        state.monster.pos.x - state.playerPos.x,
-        state.monster.pos.z - state.playerPos.z
-      );
-      if (distMonster < 3.2 && state.stunItems > 0 && state.monster.aiState !== 'stunned') {
-        state.stunItems -= 1;
-        state.monster.aiState = 'stunned';
-        state.monster.stunTimer = 5.5;
-        state.stunCooldown = 2.0;
-        sound.playStun();
-        showMessage('¡Aturdiste a Paciente 13 usando un objeto del entorno! Corre o escóndete.', 2800);
-        return;
-      }
-
-      const door = findNearestDoor(2.8);
-      if (door) {
-        if (door.isExitPuzzle && door.locked) {
-          const hasCard = state.keys.includes('Tarjeta 13');
-          const code = prompt('Acertijo de Habitación 13: Introduce el código numérico de 3 dígitos (pista: registro del pabellón) o escribe "TARJETA" si posees la Tarjeta 13:');
-          if (code === null) return;
-          const clean = code.trim().toUpperCase();
-          if (clean === '313' || (clean === 'TARJETA' && hasCard)) {
-            door.locked = false;
-            door.open = true;
-            door.panel.material = doorMat;
-            state.puzzleSolved = true;
-            sound.playClick(980, 0.14);
-            showMessage('¡Cerradura de Habitación 13 desbloqueada! Entra para escapar.', 3400);
-          } else {
-            sound.playClick(180, 0.18, 'sawtooth');
-            showMessage('Código incorrecto o falta la Tarjeta 13. Revisa los expedientes.', 2600);
-          }
-          return;
-        }
-
-        if (door.blocked) {
-          showMessage('Esta puerta está atrancada temporalmente.', 1600);
-          return;
-        }
-
-        door.open = !door.open;
-        sound.playClick(door.open ? 520 : 390, 0.08);
-        showMessage(door.open ? `${door.label} abierta.` : `${door.label} cerrada.`, 1400);
-      }
-    }
-
-    function collidesWithWalls(x, z, radius = 0.42) {
-      for (const w of wallColliders) {
-        if (
-          x + radius > w.minX &&
-          x - radius < w.maxX &&
-          z + radius > w.minZ &&
-          z - radius < w.maxZ
-        ) {
-          return true;
-        }
-      }
-      for (const d of doors) {
-        if (!d.open) {
-          const halfW = d.id === 'archive' ? 0.25 : 0.85;
-          const halfD = d.id === 'archive' ? 0.85 : 0.25;
-          if (
-            x + radius > d.x - halfW &&
-            x - radius < d.x + halfW &&
-            z + radius > d.z - halfD &&
-            z - radius < d.z + halfD
-          ) {
-            return true;
-          }
-        }
-      }
-      return false;
-    }
-
-    function updatePlayer(dt) {
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = state.yaw;
-      camera.rotation.x = state.pitch;
-
-      const forwardVec = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
-      const rightVec = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-
-      let moveX = 0;
-      let moveZ = 0;
-      if (input.forward) { moveX += forwardVec.x; moveZ += forwardVec.z; }
-      if (input.backward) { moveX -= forwardVec.x; moveZ -= forwardVec.z; }
-      if (input.right) { moveX += rightVec.x; moveZ += rightVec.z; }
-      if (input.left) { moveX -= rightVec.x; moveZ -= rightVec.z; }
-
-      const moving = Math.hypot(moveX, moveZ) > 0.01;
-      if (moving) {
-        const len = Math.hypot(moveX, moveZ);
-        moveX /= len;
-        moveZ /= len;
-      }
-
-      const wantsSprint = input.sprint && moving && !state.crouching && state.stamina > 2;
-      if (wantsSprint) {
-        state.stamina = Math.max(0, state.stamina - 24 * dt);
+  function tryInteract() {
+    const it = getNearestInteractable();
+    if (!it) return;
+    if (it.type === 'cctv') { openCCTV(); return; }
+    if (it.type === 'door13') {
+      if (state.hasKey13) {
+        it.mesh.visible = false; it.open = true;
+        playPickup(); showMsg('Puerta de la Habitación 13 desbloqueada.');
       } else {
-        state.stamina = Math.min(100, state.stamina + (state.crouching ? 16 : 12) * dt);
+        showMsg('Bloqueada. Necesitas la Tarjeta de Acceso 13 (está en el Sótano).');
       }
+      return;
+    }
+    if (it.type === 'escape') {
+      endGame(true, 'Lograste salir de la Habitación 13 y sobrevivir al hospital.');
+      return;
+    }
+    it.collected = true; it.mesh.visible = false; playPickup();
+    if (it.type === 'battery') {
+      state.battery = Math.min(100, state.battery + 45);
+      showMsg('Recogiste una batería (+45% linterna).');
+    } else if (it.type === 'key13') {
+      state.hasKey13 = true;
+      state.inventory.push({ name: 'Tarjeta de Acceso 13' });
+      showMsg('Obtuviste la Tarjeta de Acceso 13. Dirígete a la Habitación 13.');
+    } else if (it.type === 'stunitem') {
+      state.stunCharges += 2;
+      state.inventory.push({ name: 'Extintor (2 cargas)' });
+      showMsg('Recogiste un Extintor. Pulsa [G] o Clic para aturdir al Paciente 13.');
+    } else if (it.type === 'med') {
+      state.inventory.push({ name: it.data.name, cure: it.data.cure });
+      showMsg(`Recogiste ${it.data.name}. Ábrelo en tu inventario [Tab] para curarte.`);
+    } else if (it.type === 'doc') {
+      state.docs.push(it.data);
+      showMsg(`Documento encontrado: ${it.data.title}. Revísalo en [Tab].`);
+    }
+    saveGame();
+  }
 
-      const speed = state.crouching ? 2.1 : wantsSprint ? 7.2 : 4.2;
-      const nextX = state.playerPos.x + moveX * speed * dt;
-      const nextZ = state.playerPos.z + moveZ * speed * dt;
+  function tryStun() {
+    if (state.stunCharges <= 0) { showMsg('No tienes objetos para defenderte.'); return; }
+    const dist = p13.group.position.distanceTo(state.pos);
+    state.stunCharges--;
+    playStun();
+    if (dist < 6.5) {
+      monsterAI.stunTimer = 5.0;
+      monsterAI.state = 'STUNNED';
+      showMsg('¡Aturdiste al Paciente 13! ¡Corre y escóndete!');
+    } else {
+      showMsg('Usaste el extintor, pero el Paciente 13 estaba lejos.');
+    }
+  }
 
-      if (!collidesWithWalls(nextX, state.playerPos.z)) state.playerPos.x = nextX;
-      if (!collidesWithWalls(state.playerPos.x, nextZ)) state.playerPos.z = nextZ;
+  function getCurrentRoom(x, z) {
+    return rooms.find(r => Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2) || null;
+  }
 
-      const targetEyeY = state.crouching ? 1.02 : 1.65;
-      state.playerPos.y += (targetEyeY - state.playerPos.y) * Math.min(1, dt * 10);
+  function collides(x, z, r = 0.4) {
+    for (const w of walls) {
+      if (!w.mesh.visible) continue;
+      if (x + r > w.minX && x - r < w.maxX && z + r > w.minZ && z - r < w.maxZ) return true;
+    }
+    return false;
+  }
+
+  // ===== BUCLE PRINCIPAL =====
+  let lastTime = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Luces parpadeantes
+    flickeringLights.forEach(f => {
+      const n = Math.sin(now * 0.008 + f.phase) * Math.sin(now * 0.031 + f.phase);
+      f.light.intensity = n < -0.65 ? f.base * 0.18 : f.base;
+    });
+
+    if (state.mode === 'cctv') {
+      renderCctvFeed(now);
+      return;
+    }
+
+    if (state.mode === 'menu') {
+      camera.position.set(Math.sin(now * 0.00022) * 1.3, 1.75, -7 + Math.cos(now * 0.00018) * 2.5);
+      camera.lookAt(0, 1.5, -26);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (state.mode === 'playing') {
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      let move = new THREE.Vector3();
+      if (keys['KeyW'] || keys['ArrowUp']) move.add(forward);
+      if (keys['KeyS'] || keys['ArrowDown']) move.sub(forward);
+      if (keys['KeyD']) move.add(right);
+      if (keys['KeyA']) move.sub(right);
+      if (keys['ArrowLeft']) state.yaw += 1.9 * dt;
+      if (keys['ArrowRight']) state.yaw -= 1.9 * dt;
+
+      const moving = move.lengthSq() > 0;
+      const running = moving && (keys['ShiftLeft'] || keys['ShiftRight']) && !state.crouching && state.stamina > 5;
+      const speed = state.crouching ? 2.1 : running ? 6.2 : 3.8;
 
       if (moving) {
-        state.bobTimer += dt * (wantsSprint ? 14 : state.crouching ? 6.5 : 9.5);
-        state.stepTimer -= dt * (wantsSprint ? 1.65 : state.crouching ? 0.75 : 1.15);
-        if (state.stepTimer <= 0) {
-          sound.playStep(state.crouching);
-          state.stepTimer = 0.48;
-        }
+        move.normalize().multiplyScalar(speed * dt);
+        if (!collides(state.pos.x + move.x, state.pos.z)) state.pos.x += move.x;
+        if (!collides(state.pos.x, state.pos.z + move.z)) state.pos.z += move.z;
+        state.stillTimer = 0;
+        state.stepTimer -= dt * (running ? 2.0 : 1.0);
+        if (state.stepTimer <= 0) { playStep(); state.stepTimer = 0.45; }
       } else {
-        state.bobTimer = 0;
+        state.stillTimer += dt;
+        if (state.stillTimer >= 10) {
+          state.stillTimer = 0;
+          const dest = rooms[Math.floor(Math.random() * 6)];
+          state.pos.set(dest.x, state.pos.y, dest.z);
+          playTeleport();
+          const fl = document.getElementById('teleport-flash');
+          fl.style.opacity = '0.9'; setTimeout(() => fl.style.opacity = '0', 180);
+          showMsg(`¡El espacio se distorsionó! Ahora estás en: ${dest.name}`);
+        }
       }
 
-      camera.position.set(
-        state.playerPos.x + Math.cos(state.bobTimer * 0.5) * (moving ? 0.025 : 0),
-        state.playerPos.y + Math.sin(state.bobTimer) * (moving ? 0.045 : 0.008),
-        state.playerPos.z
-      );
+      if (running) state.stamina = Math.max(0, state.stamina - 22 * dt);
+      else state.stamina = Math.min(100, state.stamina + (state.infections.cough ? 6 : 12) * dt);
 
-      alexArmGroup.position.y = Math.sin(state.bobTimer) * (moving ? 0.015 : 0.004);
       if (state.flashlightOn && state.battery > 0) {
-        state.battery = Math.max(0, state.battery - 1.35 * dt);
-        flashlight.intensity = state.battery < 18 ? (Math.sin(performance.now() * 0.03) > 0 ? 3.2 : 0.4) : 4.8;
-        if (state.battery === 0) {
-          state.flashlightOn = false;
-          flashlight.intensity = 0;
-          showMessage('La batería de tu linterna se agotó.', 2400);
-        }
+        state.battery = Math.max(0, state.battery - 1.3 * dt);
+        flashlight.intensity = 2.5;
       } else {
         flashlight.intensity = 0;
       }
-    }
 
-    function updateMonster(dt) {
-      const m = state.monster;
-      m.animTime += dt;
-
-      if (m.attackCooldown > 0) m.attackCooldown -= dt;
-
-      for (const d of doors) {
-        if (d.blocked) {
-          d.blockTimer -= dt;
-          if (d.blockTimer <= 0) {
-            d.blocked = false;
-            showMessage(`El bloqueo de "${d.label}" ha cedido.`, 2000);
-          }
-        }
+      if (Math.hypot(state.pos.x + 11, state.pos.z + 22) < 3.2 && !state.infections.cough) {
+        state.infections.cough = true;
+        showMsg('¡Infección contraída! Tos y pérdida de energía. Busca Antiviral en la Farmacia.');
+        playCough();
       }
 
-      if (m.aiState === 'stunned') {
-        m.stunTimer -= dt;
-        patient13Model.headGroup.rotation.z = Math.sin(m.animTime * 22) * 0.35;
-        if (m.stunTimer <= 0) {
-          m.aiState = 'investigate';
-          m.targetPos.copy(state.playerPos);
-          patient13Model.headGroup.rotation.z = 0;
-        }
-        return;
+      state.infectionTick += dt;
+      if ((state.infections.cough || state.infections.dizzy) && state.infectionTick > 4.5) {
+        state.infectionTick = 0;
+        if (state.infections.cough) { playCough(); state.health -= 2; }
+        if (state.infections.dizzy) { state.health -= 1.5; }
       }
 
-      const dx = state.playerPos.x - m.pos.x;
-      const dz = state.playerPos.z - m.pos.z;
-      const dist = Math.hypot(dx, dz);
+      const targetY = state.crouching ? 1.0 : 1.65;
+      state.pos.y += (targetY - state.pos.y) * 0.18;
+      const sway = state.infections.dizzy ? Math.sin(now * 0.004) * 0.08 : 0;
+      camera.position.copy(state.pos);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(state.pitch, state.yaw, sway);
 
-      const detectionRadius = state.crouching ? (state.flashlightOn ? 9.5 : 4.5) : (state.flashlightOn ? 16.5 : 11.5);
-
-      if (dist < detectionRadius) {
-        m.aiState = 'chase';
-        m.targetPos.set(state.playerPos.x, 0, state.playerPos.z);
-      } else if (m.aiState === 'chase') {
-        m.aiState = 'investigate';
-      }
-
-      let moveSpeed = 2.5;
-      if (m.aiState === 'chase') moveSpeed = 4.65;
-      else if (m.aiState === 'investigate') moveSpeed = 3.3;
-
-      const tdx = m.targetPos.x - m.pos.x;
-      const tdz = m.targetPos.z - m.pos.z;
-      const tdist = Math.hypot(tdx, tdz);
-
-      if (tdist < 0.8) {
-        if (m.aiState === 'chase') {
-          m.aiState = 'investigate';
-        } else {
-          const patrolPoints = [
-            new THREE.Vector3(0, 0, 12),
-            new THREE.Vector3(0, 0, -2),
-            new THREE.Vector3(-9, 0, -6),
-            new THREE.Vector3(9, 0, -6),
-            new THREE.Vector3(0, 0, -16)
-          ];
-          m.targetPos.copy(patrolPoints[Math.floor(Math.random() * patrolPoints.length)]);
-          m.aiState = 'patrol';
-        }
+      const distP13 = p13.group.position.distanceTo(state.pos);
+      if (monsterAI.stunTimer > 0) {
+        monsterAI.stunTimer -= dt;
+        p13.head.rotation.z = Math.sin(now * 0.02) * 0.4;
       } else {
-        const vx = (tdx / tdist) * moveSpeed * dt;
-        const vz = (tdz / tdist) * moveSpeed * dt;
-        if (!collidesWithWalls(m.pos.x + vx, m.pos.z, 0.45)) m.pos.x += vx;
-        if (!collidesWithWalls(m.pos.x, m.pos.z + vz, 0.45)) m.pos.z += vz;
-        patient13Model.group.rotation.y = Math.atan2(tdx, tdz);
-      }
+        const detectRange = state.crouching ? 4.5 : running ? 14 : 9;
+        if (distP13 < detectRange) {
+          monsterAI.state = 'CHASE';
+          monsterAI.lastKnown.copy(state.pos);
+        } else if (monsterAI.state === 'CHASE' && distP13 > 15) {
+          monsterAI.state = 'PATROL';
+        }
 
-      const irregularStep = Math.sin(m.animTime * 9) + 0.35 * Math.cos(m.animTime * 19);
-      patient13Model.group.position.set(m.pos.x, Math.abs(irregularStep) * 0.04, m.pos.z);
-      patient13Model.leftLeg.rotation.x = Math.sin(m.animTime * 7.5) * 0.55;
-      patient13Model.rightLeg.rotation.x = -Math.sin(m.animTime * 7.5) * 0.55;
-      patient13Model.leftArm.rotation.x = -Math.sin(m.animTime * 6.5) * 0.45 - 0.25;
-      patient13Model.rightArm.rotation.x = Math.sin(m.animTime * 6.5) * 0.45 - 0.25;
+        const target = monsterAI.state === 'CHASE' ? state.pos : monsterAI.waypoints[monsterAI.wpIndex];
+        const dir = new THREE.Vector3(target.x - p13.group.position.x, 0, target.z - p13.group.position.z);
+        if (dir.length() < 1.2 && monsterAI.state === 'PATROL') {
+          monsterAI.wpIndex = (monsterAI.wpIndex + 1) % monsterAI.waypoints.length;
+        }
+        const mSpeed = monsterAI.state === 'CHASE' ? 3.55 : 1.9;
+        if (dir.length() > 0.1) {
+          dir.normalize();
+          p13.group.position.addScaledVector(dir, mSpeed * dt);
+          p13.group.lookAt(p13.group.position.x + dir.x, 0, p13.group.position.z + dir.z);
+          const walk = Math.sin(now * 0.009) * 0.45;
+          p13.lLeg.rotation.x = walk; p13.rLeg.rotation.x = -walk;
+          p13.lArm.rotation.x = -walk * 0.8; p13.rArm.rotation.x = walk * 0.8;
+        }
 
-      const proximity = Math.max(0, 1 - dist / 14);
-      ui.vignette.style.opacity = (proximity * 0.85).toFixed(2);
-
-      if (dist < 12) {
-        state.heartbeatTimer -= dt * (1 + proximity * 2.4);
-        if (state.heartbeatTimer <= 0) {
-          sound.playHeartbeat(0.35 + proximity * 0.65);
-          state.heartbeatTimer = 0.72;
+        if (distP13 < 1.45) {
+          state.health -= 26 * dt;
+          state.infections.dizzy = true;
+          playHeartbeat();
         }
       }
 
-      if (dist < 1.35 && m.attackCooldown <= 0) {
-        m.attackCooldown = 1.6;
-        ui.damageFlash.style.opacity = '0.85';
-        setTimeout(() => { ui.damageFlash.style.opacity = '0'; }, 240);
-        sound.playStun();
-        endGame(
-          false,
-          'Paciente 13 te alcanzó en la oscuridad del hospital. Intenta apagar la linterna y agacharte o usar un objeto para aturdirlo.'
-        );
-      }
-    }
+      drSamuel.group.visible = Math.sin(now * 0.0005) > 0.72;
+      ghosts[0].group.visible = Math.sin(now * 0.0007 + 1) > 0.78;
+      ghosts[1].group.visible = Math.cos(now * 0.0006) > 0.8;
 
-    function updateAmbientEntities(dt) {
-      for (const fl of flickeringLights) {
-        fl.phase += dt * 11;
-        const flicker = Math.sin(fl.phase) * Math.cos(fl.phase * 2.7);
-        fl.light.intensity = Math.max(0.1, fl.baseIntensity + flicker * 0.85) * state.options.brightness;
+      const danger = Math.max(0, 1 - distP13 / 11);
+      document.getElementById('danger-overlay').style.opacity = (danger * 0.85).toFixed(2);
+      document.getElementById('static-overlay').style.opacity = (danger * 0.55).toFixed(2);
+      if (danger > 0.45) {
+        state.heartTimer -= dt;
+        if (state.heartTimer <= 0) { playHeartbeat(); state.heartTimer = 0.65; }
       }
 
-      const spots = [
-        [-1.6, 0, 8, Math.PI / 2],
-        [1.6, 0, -1, -Math.PI / 2],
-        [-8, 0, -5.2, 0],
-        [8, 0, -6.8, Math.PI]
-      ];
-      missingPatients.forEach((mp, idx) => {
-        if (mp.activeTimer > 0) {
-          mp.activeTimer -= dt;
-          mp.mesh.rotation.y += Math.sin(performance.now() * 0.004 + idx) * 0.003;
-          if (mp.activeTimer <= 0) {
-            mp.mesh.visible = false;
-            mp.cooldown = 10 + Math.random() * 10;
-          }
-        } else {
-          mp.cooldown -= dt;
-          if (mp.cooldown <= 0 && Math.random() < 0.025) {
-            const [sx, sy, sz, rot] = spots[idx % spots.length];
-            mp.mesh.position.set(sx, sy, sz);
-            mp.mesh.rotation.y = rot;
-            mp.mesh.visible = true;
-            mp.activeTimer = 3.2;
-          }
-        }
-      });
+      const infOverlay = document.getElementById('infection-overlay');
+      infOverlay.style.opacity = (state.infections.cough || state.infections.dizzy) ? '1' : '0';
+      infOverlay.style.backdropFilter = state.infections.dizzy ? 'blur(2.5px)' : 'blur(0px)';
 
-      if (state.puzzleSolved && state.playerPos.z < -23.3 && Math.abs(state.playerPos.x) < 2.0) {
-        endGame(
-          true,
-          'Cruzaste el umbral de la Habitación 13 y lograste escapar del pabellón antes de que Paciente 13 te alcanzara.'
-        );
+      if (state.health <= 0) {
+        state.health = 0;
+        endGame(false, 'El Paciente 13 o las infecciones acabaron contigo.');
       }
-    }
 
-    function updateHUD() {
-      ui.staminaFill.style.width = `${state.stamina}%`;
-      ui.staminaText.textContent = `${Math.round(state.stamina)}%`;
+      document.getElementById('health-bar').style.width = `${state.health}%`;
+      document.getElementById('stamina-bar').style.width = `${state.stamina}%`;
+      document.getElementById('battery-bar').style.width = `${state.battery}%`;
+      const room = getCurrentRoom(state.pos.x, state.pos.z);
+      document.getElementById('room-name').textContent = room ? room.name : 'HOSPITAL';
 
-      ui.batteryFill.style.width = `${state.battery}%`;
-      ui.batteryText.textContent = `${Math.round(state.battery)}%`;
-
-      ui.badgeLight.textContent = `Linterna: ${state.flashlightOn && state.battery > 0 ? 'ON' : 'OFF'}`;
-      ui.badgeLight.className = `badge ${state.flashlightOn && state.battery > 0 ? 'active' : ''}`;
-
-      ui.badgeStealth.textContent = `Postura: ${state.crouching ? 'Agachado (Sigilo)' : 'De pie'}`;
-      ui.badgeStealth.className = `badge ${state.crouching ? 'stealth' : ''}`;
-
-      ui.badgeStun.textContent = state.monster.aiState === 'stunned'
-        ? `Monstruo: Aturdido (${state.monster.stunTimer.toFixed(1)}s)`
-        : `Defensa: ${state.stunItems > 0 ? 'Lista (E)' : 'Sin objetos'}`;
-      ui.badgeStun.className = `badge ${state.monster.aiState === 'stunned' ? 'stealth' : ''}`;
-
-      ui.invKeys.textContent = state.keys.length ? state.keys.join(', ') : 'Ninguna';
-      ui.invBatteries.textContent = `${state.batteries}`;
-      ui.invItems.textContent = `${state.stunItems}`;
-      ui.invDocs.textContent = `${state.docsFound.length} / ${docData.length}`;
-      ui.invPuzzle.textContent = state.puzzleSolved ? 'Desbloqueada' : 'Código / Tarjeta';
-
-      const nearPickup = findNearestPickup(2.5);
-      const nearDoor = findNearestDoor(2.8);
-      const distMonster = Math.hypot(
-        state.monster.pos.x - state.playerPos.x,
-        state.monster.pos.z - state.playerPos.z
-      );
-
-      if (nearPickup) {
-        ui.prompt.style.display = 'block';
-        ui.prompt.textContent = `[E] Recoger / Leer: ${nearPickup.label}`;
-      } else if (distMonster < 3.2 && state.stunItems > 0 && state.monster.aiState !== 'stunned') {
-        ui.prompt.style.display = 'block';
-        ui.prompt.textContent = `[E] Defenderse y aturdir a Paciente 13`;
-      } else if (nearDoor) {
-        ui.prompt.style.display = 'block';
-        ui.prompt.textContent = `[E] ${nearDoor.label}  |  [Q] Bloquear puerta`;
+      const sw = document.getElementById('still-warning');
+      if (state.stillTimer > 4) {
+        sw.style.opacity = '1';
+        sw.textContent = `DISTORSIÓN ESPACIAL EN ${(10 - state.stillTimer).toFixed(1)}s`;
       } else {
-        ui.prompt.style.display = 'none';
+        sw.style.opacity = '0';
       }
-    }
 
-    let lastTime = performance.now();
+      const infs = [];
+      if (state.infections.cough) infs.push('⚠ TOS / INFECCIÓN (Antiviral)');
+      if (state.infections.dizzy) infs.push('⚠ MAREOS (Analgésico)');
+      document.getElementById('status-effects').innerHTML = infs.join('<br>');
 
-    function animate(now) {
-      requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
-      lastTime = now;
-
-      if (state.mode === 'menu') {
-        const t = now * 0.00035;
-        camera.position.set(Math.sin(t) * 1.1, 1.65, 11 - Math.cos(t) * 6);
-        camera.lookAt(0, 1.5, -10);
-        flashlight.intensity = 3.6;
-        updateAmbientEntities(dt);
-      } else if (state.mode === 'playing') {
-        updatePlayer(dt);
-        updateMonster(dt);
-        updateAmbientEntities(dt);
-        updateHUD();
+      const near = getNearestInteractable();
+      const promptEl = document.getElementById('interact-prompt');
+      if (near) {
+        promptEl.style.display = 'block';
+        promptEl.textContent = `[E] ${near.label}`;
       } else {
-        updateAmbientEntities(dt);
+        promptEl.style.display = 'none';
       }
 
-      renderer.render(scene, camera);
+      document.getElementById('inventory-strip').innerHTML =
+        `<div class="inv-slot">Tarjeta 13: ${state.hasKey13 ? '✔' : '—'}</div>` +
+        `<div class="inv-slot">Aturdir [G]: ${state.stunCharges}</div>` +
+        `<div class="inv-slot">Docs: ${state.docs.length}</div>`;
     }
 
-    window.addEventListener('resize', () => {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+    renderer.render(scene, camera);
+  }
 
-    populatePickups();
-    updateSaveButton();
-    requestAnimationFrame(animate);
-  </script>
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    cctvCanvas.width = Math.max(640, Math.floor(window.innerWidth * 0.85));
+    cctvCanvas.height = Math.max(360, Math.floor(window.innerHeight * 0.62));
+  });
+
+  requestAnimationFrame(animate);
+})();
+</script>
 </body>
-     
+</html>

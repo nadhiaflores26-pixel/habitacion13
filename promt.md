@@ -25,14 +25,14 @@ toma el rol de un programador de videojuegos . crea un videojuego con las siguie
 2. permitir q el jugador revise documentos para descubrir que medicamento necesita 
 1. PERSONAJE PRINCIPAL – ALEX
 
-- Hombre de 22 años.
+- Hombre de 22 años. real
 - Viste una bata de hospital blanca, ligeramente deteriorada.
 - Cabello oscuro y desordenado.
 - Lleva una pulsera de identificación hospitalaria.
 - Debe tener animaciones de caminar, correr y agacharse.
 - El jugador controla sus movimientos en primera persona.
 
-2. MONSTRUO PRINCIPAL – PACIENTE 13
+2. MONSTRUO PRINCIPAL – PACIENTE 13 
 
 - Criatura humanoide alta y delgada.
 - Piel pálida, brazos largos y apariencia inquietante.
@@ -74,6 +74,7 @@ Todos los personajes deben formar parte del videojuego ser realistas y sus funci
 5. mobiliario medico antiguo y abandonado 
 6. puertas oxidadas y ventanas rotas 
 7. ambiente de misterio y terror psicologico
+8. salas reales 
 # menu principal 
 1. nombre del vieojuego habitacion 13 
 2. boton JUGAR
@@ -102,6 +103,6 @@ Todos los personajes deben formar parte del videojuego ser realistas y sus funci
 6. las medicinas se pueden encontrar en la farmacia del hospital, consultorios medicos,cajones de enfermeria 
 # mapa 
 1. aparecer en la sala de control 
-2. que en la sala de control haya camaras de vigilancia donde esten diferentes lugares del hospital para poder ver donde se encuentra el paciente 13 
-3. diferentes salas realista deterioradas con muebles documentos tirados en el suelo en el juego sala de control, recepcion, habitaciones, laboratorios, sotano, habitacion 13
+2. que en la sala de control haya camaras de vigilancia donde esten diferentes lugares del hospital para poder ver donde se encuentra el paciente 13 donde se vean salas realistas de un hosptiatal deteriorado
+3. diferentes salas realista deterioradas con muebles documentos tirados en el suelo en el juego sala de control, recepcion, habitaciones, laboratorios, sotano, habitacion 13 crear salas realistas deterioradas
 4. que al estar el personaje quieto por 10 segundos cambie el espacio donde se encuentra 
