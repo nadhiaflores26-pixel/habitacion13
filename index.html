@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HABITACIÓN 13 — Survival Horror 3D</title>
+  <style>
+    :root {
+      --bg-dark: #07090a;
+      --panel: rgba(12, 16, 18, 0.86);
+      --panel-border: rgba(180, 200, 195, 0.16);
+      --text: #e6ece9;
+      --muted: #93a19b;
+      --danger: #b8292f;
+      --warn: #d49b35;
+      --ok: #3ea374;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #threat-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 6;
+      background:
+        radial-gradient(circle at center, transparent 35%, rgba(120, 10, 16, 0.72) 100%),
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 2px, transparent 4px);
+      transition: opacity 0.12s linear;
+    }
+
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 7;
+      background: rgba(190, 20, 28, 0.55);
+      transition: opacity 0.25s ease-out;
+    }
+
+    #main-menu {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 48px 64px;
+      background: linear-gradient(90deg, rgba(5, 7, 8, 0.92) 0%, rgba(5, 7, 8, 0.55) 55%, rgba(5, 7, 8, 0.25) 100%);
+    }
+
+    .brand-block {
+      max-width: 620px;
+    }
+
+    .brand-tag {
+      font-size: 12px;
+      letter-spacing: 0.35em;
+      color: #c75c61;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .brand-title {
+      font-size: clamp(42px, 6vw, 76px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.9);
+      margin-bottom: 14px;
+    }
+
+    .brand-sub {
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+      max-width: 480px;
+    }
+
+    .menu-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 280px;
+      margin: auto 0;
+    }
+
+    .btn {
+      background: rgba(18, 22, 24, 0.85);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(168, 34, 42, 0.28);
+      border-color: rgba(220, 80, 86, 0.7);
+      transform: translateX(6px);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .menu-footer {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+    }
+
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: none;
+    }
+
+    .hud-top-left {
+      position: absolute;
+      top: 22px;
+      left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 260px;
+    }
+
+    .meter-box {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      padding: 10px 12px;
+      border-radius: 4px;
+    }
+
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .meter-bar {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.08s linear;
+    }
+
+    #stamina-fill {
+      background: linear-gradient(90deg, #3b8d66, #66d19e);
+    }
+
+    #battery-fill {
+      background: linear-gradient(90deg, #b88224, #f2c35c);
+    }
+
+    .status-badges {
+      display: flex;
+      gap: 8px;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .badge {
+      padding: 5px 8px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 3px;
+      color: var(--muted);
+    }
+
+    .badge.active {
+      color: #fff;
+      border-color: rgba(230, 180, 80, 0.65);
+      background: rgba(120, 85, 20, 0.35);
+    }
+
+    .badge.stealth {
+      color: #9be7c4;
+      border-color: rgba(80, 190, 140, 0.55);
+      background: rgba(25, 85, 60, 0.35);
+    }
+
+    #inventory-bar {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      padding: 10px 14px;
+      border-radius: 6px;
+      max-width: 92vw;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .inv-slot {
+      min-width: 118px;
+      padding: 8px 10px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.03);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    .inv-slot .slot-key {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .inv-slot .slot-val {
+      margin-top: 3px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.75);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 8px rgba(0,0,0,0.9);
+    }
+
+    #interaction-prompt {
+      position: absolute;
+      top: 56%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 13, 15, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      letter-spacing: 0.05em;
+      display: none;
+      white-space: nowrap;
+    }
+
+    #message-banner {
+      position: absolute;
+      top: 16%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(14, 18, 20, 0.92);
+      border-left: 3px solid var(--warn);
+      padding: 10px 18px;
+      border-radius: 3px;
+      font-size: 14px;
+      max-width: 640px;
+      text-align: center;
+      display: none;
+    }
+
+    #doc-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: rgba(4, 6, 7, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: auto;
+    }
+
+    .doc-card {
+      background: #121516;
+      border: 1px solid rgba(215, 205, 185, 0.28);
+      max-width: 580px;
+      width: 100%;
+      padding: 28px;
+      border-radius: 4px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.85);
+    }
+
+    .doc-card h3 {
+      font-size: 18px;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+      color: #f0d79c;
+    }
+
+    .doc-card .doc-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 16px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .doc-card p {
+      font-size: 14px;
+      line-height: 1.65;
+      color: #dde3e0;
+      margin-bottom: 20px;
+      white-space: pre-line;
+    }
+
+    .overlay-panel {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(5, 7, 8, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .modal-box {
+      background: #101416;
+      border: 1px solid var(--panel-border);
+      padding: 32px;
+      border-radius: 6px;
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-box h2 {
+      font-size: 24px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .option-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .option-row input[type="range"] {
+      width: 100%;
+      accent-color: #c73e46;
+    }
+
+    .controls-guide {
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
+      padding: 12px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.07);
+    }
+
+    #pointer-hint {
+      position: absolute;
+      top: 22px;
+      right: 24px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="threat-vignette"></div>
+  <div id="damage-flash"></div>
+
+  <div id="main-menu">
+    <div class="brand-block">
+      <div class="brand-tag">Pabellón Psiquiátrico Abandonado • Sector 13</div>
+      <h1 class="brand-title">HABITACIÓN 13</h1>
+      <p class="brand-sub">
+        Despiertas con una bata manchada y una pulsera clínica. En la oscuridad del hospital,
+        <strong>Paciente 13</strong> acecha entre sombras mientras los registros del Dr. Samuel revelan lo ocurrido.
+      </p>
+    </div>
+
+    <div class="menu-buttons">
+      <button class="btn" id="btn-play">JUGAR</button>
+      <button class="btn" id="btn-continue" disabled>CONTINUAR</button>
+      <button class="btn" id="btn-options-main">OPCIONES</button>
+      <button class="btn" id="btn-exit-main">SALIR</button>
+    </div>
+
+    <div class="menu-footer">
+      WASD Moverse • SHIFT Correr • C/CTRL Agacharse • F Linterna • E Interactuar / Defender • Q Bloquear Puerta • ESC Pausa
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="hud-top-left">
+      <div class="meter-box">
+        <div class="meter-label"><span>Resistencia (Alex)</span><span id="stamina-text">100%</span></div>
+        <div class="meter-bar"><div class="meter-fill" id="stamina-fill"></div></div>
+      </div>
+
+      <div class="meter-box">
+        <div class="meter-label"><span>Batería Linterna</span><span id="battery-text">100%</span></div>
+        <div class="meter-bar"><div class="meter-fill" id="battery-fill"></div></div>
+      </div>
+
+      <div class="status-badges">
+        <div class="badge active" id="badge-light">Linterna: ON</div>
+        <div class="badge" id="badge-stealth">Postura: De pie</div>
+        <div class="badge" id="badge-stun">Defensa: Lista</div>
+      </div>
+    </div>
+
+    <div id="pointer-hint">Haz clic en la escena para mirar en 360°</div>
+
+    <div id="crosshair"></div>
+    <div id="interaction-prompt"></div>
+    <div id="message-banner"></div>
+
+    <div id="inventory-bar">
+      <div class="inv-slot"><div class="slot-key">Tarjetas / Llaves</div><div class="slot-val" id="inv-keys">Ninguna</div></div>
+      <div class="inv-slot"><div class="slot-key">Baterías</div><div class="slot-val" id="inv-batteries">0</div></div>
+      <div class="inv-slot"><div class="slot-key">Objetos / Aturdir</div><div class="slot-val" id="inv-items">0</div></div>
+      <div class="inv-slot"><div class="slot-key">Expedientes / Voz</div><div class="slot-val" id="inv-docs">0 / 4</div></div>
+      <div class="inv-slot"><div class="slot-key">Acertijo Puerta 13</div><div class="slot-val" id="inv-puzzle">Pendiente</div></div>
+    </div>
+  </div>
+
+  <div id="doc-modal">
+    <div class="doc-card">
+      <div class="doc-meta" id="doc-meta">EXPEDIENTE CLÍNICO</div>
+      <h3 id="doc-title">Título</h3>
+      <p id="doc-body">Contenido</p>
+      <button class="btn" id="btn-close-doc">CERRAR Y CONTINUAR</button>
+    </div>
+  </div>
+
+  <div class="overlay-panel" id="pause-menu">
+    <div class="modal-box">
+      <h2>PAUSA — HABITACIÓN 13</h2>
+      <button class="btn" id="btn-resume">CONTINUAR PARTIDA</button>
+      <button class="btn" id="btn-restart">REINICIAR PARTIDA</button>
+      <button class="btn" id="btn-options-pause">CONFIGURACIÓN DE SONIDO Y CONTROLES</button>
+      <button class="btn" id="btn-main-menu">VOLVER AL MENÚ PRINCIPAL</button>
+    </div>
+  </div>
+
+  <div class="overlay-panel" id="options-menu">
+    <div class="modal-box">
+      <h2>OPCIONES</h2>
+      <div class="option-row">
+        <label for="opt-volume">Volumen General: <span id="val-volume">70%</span></label>
+        <input type="range" id="opt-volume" min="0" max="100" value="70" />
+      </div>
+      <div class="option-row">
+        <label for="opt-sens">Sensibilidad de Ratón: <span id="val-sens">1.0x</span></label>
+        <input type="range" id="opt-sens" min="0.3" max="2.5" step="0.1" value="1.0" />
+      </div>
+      <div class="option-row">
+        <label for="opt-bright">Brillo Ambiental: <span id="val-bright">1.0x</span></label>
+        <input type="range" id="opt-bright" min="0.6" max="1.6" step="0.1" value="1.0" />
+      </div>
+      <div class="controls-guide">
+        <strong>Controles:</strong><br/>
+        • <strong>W A S D</strong>: Caminar por pasillos y habitaciones<br/>
+        • <strong>SHIFT</strong>: Correr (consume resistencia)<br/>
+        • <strong>C / CTRL</strong>: Agacharse (sigilo y escondite)<br/>
+        • <strong>F</strong>: Encender / apagar linterna<br/>
+        • <strong>E</strong>: Recoger objetos, leer expedientes, resolver acertijo o defenderse/aturdir<br/>
+        • <strong>Q</strong>: Bloquear/atrancar puerta cercana<br/>
+        • <strong>R</strong>: Recargar batería de linterna<br/>
+        • <strong>ESC / P</strong>: Pausar juego
+      </div>
+      <button class="btn" id="btn-close-options">GUARDAR Y VOLVER</button>
+    </div>
+  </div>
+
+  <div class="overlay-panel" id="end-menu">
+    <div class="modal-box">
+      <h2 id="end-title">FIN</h2>
+      <p id="end-desc" style="font-size:14px; line-height:1.6; color:var(--muted);"></p>
+      <button class="btn" id="btn-end-restart">REINTENTAR</button>
+      <button class="btn" id="btn-end-menu">MENÚ PRINCIPAL</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.volume = 0.7;
+      }
+
+      init() {
+        if (this.ctx) {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          return;
+        }
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.volume;
+        this.masterGain.connect(this.ctx.destination);
+      }
+
+      setVolume(v) {
+        this.volume = v;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.04);
+        }
+      }
+
+      playClick(freq = 620, duration = 0.05, type = 'sine') {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+      }
+
+      playStep(crouching = false) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        const base = crouching ? 68 : 95;
+        osc.frequency.setValueAtTime(base + Math.random() * 18, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(32, this.ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(crouching ? 0.04 : 0.09, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.085);
+      }
+
+      playStun() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(42, this.ctx.currentTime + 0.28);
+        gain.gain.setValueAtTime(0.28, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.31);
+      }
+
+      playHeartbeat(intensity = 0.5) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(54, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(28, this.ctx.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.22 * intensity, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.18);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.19);
+      }
+
+      playVoiceMemo() {
+        if (!this.ctx) return;
+        const notes = [220, 196, 174.6, 146.8];
+        notes.forEach((n, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          const t = this.ctx.currentTime + idx * 0.14;
+          osc.frequency.setValueAtTime(n, t);
+          gain.gain.setValueAtTime(0.06, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.14);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    const SAVE_KEY = 'habitacion_13_save_v1';
+    const canvas = document.getElementById('game-canvas');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060809);
+    scene.fog = new THREE.FogExp2(0x07090a, 0.052);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 80);
+    scene.add(camera);
+
+    const flashlight = new THREE.SpotLight(0xfff2d6, 4.8, 28, Math.PI / 5.2, 0.55, 1.4);
+    flashlight.position.set(0.22, -0.16, -0.1);
+    flashlight.castShadow = true;
+    flashlight.shadow.mapSize.set(1024, 1024);
+    const flashlightTarget = new THREE.Object3D();
+    flashlightTarget.position.set(0.1, -0.15, -10);
+    camera.add(flashlight);
+    camera.add(flashlightTarget);
+    flashlight.target = flashlightTarget;
+
+    const ambientLight = new THREE.AmbientLight(0x283438, 0.65);
+    scene.add(ambientLight);
+
+    const alexArmGroup = new THREE.Group();
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc8c5bc, roughness: 0.9 });
+    const stainMat = new THREE.MeshStandardMaterial({ color: 0x4b2424, roughness: 0.95 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xcfa48a, roughness: 0.7 });
+    const wristbandMat = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.4 });
+
+    const sleeveMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.46, 12), sleeveMat);
+    sleeveMesh.rotation.x = Math.PI / 2.3;
+    sleeveMesh.position.set(0.32, -0.32, -0.35);
+    alexArmGroup.add(sleeveMesh);
+
+    const stainMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.11), stainMat);
+    stainMesh.position.set(0.33, -0.30, -0.44);
+    alexArmGroup.add(stainMesh);
+
+    const wristMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.14, 12), skinMat);
+    wristMesh.rotation.x = Math.PI / 2.3;
+    wristMesh.position.set(0.32, -0.34, -0.56);
+    alexArmGroup.add(wristMesh);
+
+    const braceletMesh = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.011, 8, 16), wristbandMat);
+    braceletMesh.rotation.x = Math.PI / 2.2;
+    braceletMesh.position.set(0.32, -0.34, -0.58);
+    alexArmGroup.add(braceletMesh);
+
+    camera.add(alexArmGroup);
+
+    function createPatient13Model() {
+      const group = new THREE.Group();
+      const paleSkin = new THREE.MeshStandardMaterial({ color: 0xb9bdb8, roughness: 0.75 });
+      const darkFace = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.9 });
+      const eyeGlow = new THREE.MeshBasicMaterial({ color: 0xd9383a });
+      const ragMat = new THREE.MeshStandardMaterial({ color: 0x2a2d2c, roughness: 0.95 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 1.05, 10), paleSkin);
+      torso.position.y = 1.48;
+      torso.rotation.x = 0.18;
+      torso.castShadow = true;
+      group.add(torso);
+
+      const rags = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.52, 10), ragMat);
+      rags.position.y = 1.12;
+      rags.castShadow = true;
+      group.add(rags);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.12, 0.08);
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), paleSkin);
+      skull.scale.set(0.85, 1.18, 0.95);
+      skull.castShadow = true;
+      headGroup.add(skull);
+
+      const faceMask = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), darkFace);
+      faceMask.scale.set(0.78, 1.05, 0.55);
+      faceMask.position.set(0, -0.01, 0.09);
+      headGroup.add(faceMask);
+
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeGlow);
+      leftEye.position.set(-0.045, 0.03, 0.14);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), eyeGlow);
+      rightEye.position.set(0.045, 0.03, 0.14);
+      headGroup.add(leftEye, rightEye);
+
+      group.add(headGroup);
+
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.23, 1.92, 0.05);
+      const lArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 1.18, 8), paleSkin);
+      lArmMesh.position.y = -0.56;
+      lArmMesh.castShadow = true;
+      leftArm.add(lArmMesh);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.23, 1.92, 0.05);
+      const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 1.18, 8), paleSkin);
+      rArmMesh.position.y = -0.56;
+      rArmMesh.castShadow = true;
+      rightArm.add(rArmMesh);
+
+      group.add(leftArm, rightArm);
+
+      const leftLeg = new THREE.Group();
+      leftLeg.position.set(-0.11, 0.98, 0);
+      const lLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.98, 8), paleSkin);
+      lLegMesh.position.y = -0.49;
+      lLegMesh.castShadow = true;
+      leftLeg.add(lLegMesh);
+
+      const rightLeg = new THREE.Group();
+      rightLeg.position.set(0.11, 0.98, 0);
+      const rLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.98, 8), paleSkin);
+      rLegMesh.position.y = -0.49;
+      rLegMesh.castShadow = true;
+      rightLeg.add(rLegMesh);
+
+      group.add(leftLeg, rightLeg);
+
+      return { group, headGroup, leftArm, rightArm, leftLeg, rightLeg };
+    }
+
+    function createMissingPatientModel() {
+      const group = new THREE.Group();
+      const gownMat = new THREE.MeshStandardMaterial({ color: 0x7c8a8e, roughness: 0.9, transparent: true, opacity: 0.85 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x8f9694, roughness: 0.85, transparent: true, opacity: 0.85 });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 1.15, 10), gownMat);
+      body.position.y = 1.05;
+      group.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), headMat);
+      head.position.y = 1.78;
+      group.add(head);
+
+      const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), gownMat);
+      lLeg.position.set(-0.09, 0.28, 0);
+      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.55, 8), gownMat);
+      rLeg.position.set(0.09, 0.28, 0);
+      group.add(lLeg, rLeg);
+
+      return group;
+    }
+
+    function createDrSamuelModel() {
+      const group = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({ color: 0xd9d8d2, roughness: 0.85 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.9 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xc2987e, roughness: 0.75 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x696d70, roughness: 0.9 });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.85, 10), coatMat);
+      torso.position.y = 1.25;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), skinMat);
+      head.position.y = 1.84;
+      group.add(head);
+
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), hairMat);
+      hair.position.set(0, 1.87, -0.02);
+      hair.scale.set(1, 0.75, 1);
+      group.add(hair);
+
+      const lLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.82, 8), pantsMat);
+      lLeg.position.set(-0.11, 0.41, 0);
+      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.82, 8), pantsMat);
+      rLeg.position.set(0.11, 0.41, 0);
+      group.add(lLeg, rLeg);
+
+      return group;
+    }
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    const wallColliders = [];
+    const flickeringLights = [];
+    const doors = [];
+    const pickups = [];
+    const missingPatients = [];
+
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x252a2b, roughness: 0.92, metalness: 0.05 });
+    const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x171b1c, roughness: 0.95 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x474f4c, roughness: 0.9 });
+    const crackMat = new THREE.MeshStandardMaterial({ color: 0x1d2120, roughness: 1.0 });
+    const furnitureMat = new THREE.MeshStandardMaterial({ color: 0x3b4446, roughness: 0.75, metalness: 0.25 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x56392d, roughness: 0.82, metalness: 0.15 });
+    const lockedDoorMat = new THREE.MeshStandardMaterial({ color: 0x6e2b2b, roughness: 0.75, metalness: 0.25 });
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(54, 64), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    worldGroup.add(floor);
+
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(54, 64), ceilingMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = 3.8;
+    worldGroup.add(ceiling);
+
+    function addWall(x, z, w, d, h = 3.8, isCrack = false) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isCrack ? crackMat : wallMat);
+      mesh.position.set(x, h / 2, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      worldGroup.add(mesh);
+      wallColliders.push({
+        minX: x - w / 2,
+        maxX: x + w / 2,
+        minZ: z - d / 2,
+        maxZ: z + d / 2
+      });
+    }
+
+    function addFurniture(x, z, w, d, h, rotY = 0) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), furnitureMat);
+      mesh.position.set(x, h / 2, z);
+      mesh.rotation.y = rotY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      worldGroup.add(mesh);
+      const rad = Math.abs(Math.sin(rotY)) * d + Math.abs(Math.cos(rotY)) * w;
+      const dep = Math.abs(Math.cos(rotY)) * d + Math.abs(Math.sin(rotY)) * w;
+      wallColliders.push({
+        minX: x - rad / 2,
+        maxX: x + rad / 2,
+        minZ: z - dep / 2,
+        maxZ: z + dep / 2
+      });
+    }
+
+    addWall(-2.5, -1, 0.4, 52);
+    addWall(2.5, -1, 0.4, 52);
+
+    addWall(-10, -8.5, 15, 0.4);
+    addWall(10, -8.5, 15, 0.4);
+    addWall(-10, -3.5, 15, 0.4);
+    addWall(10, -3.5, 15, 0.4);
+
+    addWall(0, -27, 38, 0.5);
+    addWall(0, 25, 38, 0.5);
+    addWall(-19, -1, 0.5, 52);
+    addWall(19, -1, 0.5, 52);
+
+    const crack1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 0.9), crackMat);
+    crack1.position.set(-2.28, 1.6, 8);
+    worldGroup.add(crack1);
+
+    const crack2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.06), crackMat);
+    crack2.position.set(7, 1.5, -8.28);
+    worldGroup.add(crack2);
+
+    addFurniture(-1.4, 14, 0.9, 2.0, 0.65, 0.12);
+    addFurniture(1.4, 6, 0.8, 0.8, 0.95, 0);
+    addFurniture(-12, -6, 1.0, 2.1, 0.65, 0);
+    addFurniture(11, -6, 1.2, 0.8, 1.4, 0);
+    addFurniture(-1.3, -15, 0.9, 1.9, 0.65, -0.08);
+    addFurniture(1.3, -18, 0.85, 0.85, 0.9, 0);
+
+    const lightPositions = [
+      [0, 3.4, 16],
+      [0, 3.4, 6],
+      [0, 3.4, -6],
+      [-9, 3.4, -6],
+      [9, 3.4, -6],
+      [0, 3.4, -17]
+    ];
+    lightPositions.forEach(([lx, ly, lz], i) => {
+      const fixture = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.12, 0.35),
+        new THREE.MeshBasicMaterial({ color: 0xdde8e5 })
+      );
+      fixture.position.set(lx, ly + 0.25, lz);
+      worldGroup.add(fixture);
+
+      const pt = new THREE.PointLight(0xc8dbd6, 1.6, 13, 1.6);
+      pt.position.set(lx, ly, lz);
+      worldGroup.add(pt);
+      flickeringLights.push({ light: pt, baseIntensity: 1.6, phase: i * 1.7 });
+    });
+
+    function createDoor(id, label, x, z, rotY, opts = {}) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+
+      const mat = opts.locked ? lockedDoorMat : doorMat;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 0.14), mat);
+      panel.position.set(0, 1.25, 0);
+      panel.castShadow = true;
+      group.add(panel);
+
+      worldGroup.add(group);
+
+      const doorObj = {
+        id,
+        label,
+        group,
+        panel,
+        x,
+        z,
+        open: false,
+        blocked: false,
+        locked: !!opts.locked,
+        requiresKey: opts.requiresKey || null,
+        isExitPuzzle: !!opts.isExitPuzzle,
+        blockTimer: 0
+      };
+      doors.push(doorObj);
+      return doorObj;
+    }
+
+    const doorArchive = createDoor('archive', 'Puerta Archivos Médicos', -2.4, -6, Math.PI / 2, { locked: false });
+    const doorNorth = createDoor('north', 'Puerta Ala Norte', 0, -12.5, 0, { locked: false });
+    const doorRoom13 = createDoor('room13', 'Puerta Habitación 13', 0, -22.5, 0, {
+      locked: true,
+      requiresKey: 'Tarjeta 13',
+      isExitPuzzle: true
+    });
+
+    const drSamuel = createDrSamuelModel();
+    drSamuel.position.set(-13.5, 0, -6);
+    drSamuel.rotation.y = Math.PI / 2;
+    worldGroup.add(drSamuel);
+
+    for (let i = 0; i < 4; i++) {
+      const mp = createMissingPatientModel();
+      mp.visible = false;
+      worldGroup.add(mp);
+      missingPatients.push({ mesh: mp, activeTimer: 0, cooldown: 5 + i * 4 });
+    }
+
+    const patient13Model = createPatient13Model();
+    scene.add(patient13Model.group);
+
+    const docData = [
+      {
+        id: 'doc1',
+        title: 'Nota clínica — Dr. Samuel (14/10)',
+        meta: 'Grabación de voz #01 • Recepción',
+        body: '“El Sujeto 13 no responde al sedante estándar. Sus articulaciones se extienden sin desgarro visible y percibe el movimiento en la oscuridad. Si oyes pasos irregulares, no corras si ya estás cerca: apaga la luz y agáchate.”'
+      },
+      {
+        id: 'doc2',
+        title: 'Registro de aislamiento — Habitación 13',
+        meta: 'Expediente Médico #02 • Pasillo Este',
+        body: '“Se selló la Habitación 13 tras el apagón del ala psiquiátrica. El código de respaldo del panel está anotado en las iniciales del pabellón: TRES-UNO-TRES (313), aunque la tarjeta maestra quedó en el ala oeste.”'
+      },
+      {
+        id: 'doc3',
+        title: 'Cinta de audio — Dr. Samuel',
+        meta: 'Grabación de voz #03 • Archivos',
+        body: '“Alex, si estás leyendo esto, la pulsera en tu muñeca sigue activa. Los pacientes desaparecidos no atacan, pero su presencia anuncia que algo más está recorriendo el pasillo. Usa objetos del entorno para aturdirlo si te acorrala.”'
+      },
+      {
+        id: 'doc4',
+        title: 'Informe final — Dr. Samuel',
+        meta: 'Expediente Médico #04 • Sector Norte',
+        body: '“La puerta de la Habitación 13 puede abrirse con la Tarjeta 13 o resolviendo su cerradura numérica. Mantén distancia, vigila la batería de tu linterna y no agotes tu aliento.”'
+      }
+    ];
+
+    function addPickup(type, label, x, z, extra = {}) {
+      const color =
+        type === 'battery' ? 0xf2c35c :
+        type === 'key' ? 0x57b8ff :
+        type === 'stunItem' ? 0xc86464 : 0xe8d59e;
+
+      const geom =
+        type === 'battery' ? new THREE.CylinderGeometry(0.08, 0.08, 0.24, 10) :
+        type === 'key' ? new THREE.BoxGeometry(0.22, 0.04, 0.14) :
+        type === 'stunItem' ? new THREE.CylinderGeometry(0.05, 0.05, 0.45, 8) :
+        new THREE.BoxGeometry(0.28, 0.03, 0.36);
+
+      const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, roughness: 0.5 });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.position.set(x, 0.55, z);
+      if (type === 'stunItem') mesh.rotation.z = Math.PI / 2;
+      mesh.castShadow = true;
+      worldGroup.add(mesh);
+
+      pickups.push({ type, label, mesh, x, z, collected: false, ...extra });
+    }
+
+    function populatePickups() {
+      pickups.forEach(p => worldGroup.remove(p.mesh));
+      pickups.length = 0;
+
+      addPickup('doc', 'Expediente Dr. Samuel #1', -1.2, 10, { docIndex: 0 });
+      addPickup('battery', 'Batería de Linterna', 1.2, 12);
+      addPickup('stunItem', 'Tubo Metálico (Aturdir)', -1.2, 3);
+      addPickup('doc', 'Registro Habitación 13', 1.2, -2, { docIndex: 1 });
+      addPickup('battery', 'Batería de Linterna', -7, -6);
+      addPickup('doc', 'Grabación Dr. Samuel #3', -12.5, -5.5, { docIndex: 2 });
+      addPickup('key', 'Tarjeta 13', 11.5, -6, { keyName: 'Tarjeta 13' });
+      addPickup('stunItem', 'Frasco Sedante / Objeto', 1.2, -10);
+      addPickup('battery', 'Batería de Linterna', -1.2, -16);
+      addPickup('doc', 'Informe Final Dr. Samuel', 1.2, -20, { docIndex: 3 });
+    }
+
+    const state = {
+      mode: 'menu',
+      stamina: 100,
+      battery: 100,
+      flashlightOn: true,
+      crouching: false,
+      keys: [],
+      batteries: 1,
+      stunItems: 1,
+      docsFound: [],
+      puzzleSolved: false,
+      stunCooldown: 0,
+      playerPos: new THREE.Vector3(0, 1.65, 18),
+      yaw: 0,
+      pitch: 0,
+      bobTimer: 0,
+      stepTimer: 0,
+      heartbeatTimer: 0,
+      options: {
+        volume: 0.7,
+        sensitivity: 1.0,
+        brightness: 1.0
+      },
+      monster: {
+        pos: new THREE.Vector3(0, 0, -14),
+        aiState: 'patrol',
+        targetPos: new THREE.Vector3(0, 0, 4),
+        stunTimer: 0,
+        attackCooldown: 0,
+        animTime: 0
+      }
+    };
+
+    const input = {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      sprint: false,
+      crouch: false
+    };
+
+    const ui = {
+      mainMenu: document.getElementById('main-menu'),
+      hud: document.getElementById('hud'),
+      pauseMenu: document.getElementById('pause-menu'),
+      optionsMenu: document.getElementById('options-menu'),
+      endMenu: document.getElementById('end-menu'),
+      docModal: document.getElementById('doc-modal'),
+      btnContinue: document.getElementById('btn-continue'),
+      staminaFill: document.getElementById('stamina-fill'),
+      staminaText: document.getElementById('stamina-text'),
+      batteryFill: document.getElementById('battery-fill'),
+      batteryText: document.getElementById('battery-text'),
+      badgeLight: document.getElementById('badge-light'),
+      badgeStealth: document.getElementById('badge-stealth'),
+      badgeStun: document.getElementById('badge-stun'),
+      invKeys: document.getElementById('inv-keys'),
+      invBatteries: document.getElementById('inv-batteries'),
+      invItems: document.getElementById('inv-items'),
+      invDocs: document.getElementById('inv-docs'),
+      invPuzzle: document.getElementById('inv-puzzle'),
+      prompt: document.getElementById('interaction-prompt'),
+      banner: document.getElementById('message-banner'),
+      vignette: document.getElementById('threat-vignette'),
+      damageFlash: document.getElementById('damage-flash'),
+      pointerHint: document.getElementById('pointer-hint')
+    };
+
+    let bannerTimeout = null;
+    function showMessage(text, duration = 3200) {
+      ui.banner.textContent = text;
+      ui.banner.style.display = 'block';
+      clearTimeout(bannerTimeout);
+      bannerTimeout = setTimeout(() => {
+        ui.banner.style.display = 'none';
+      }, duration);
+    }
+
+    function updateSaveButton() {
+      ui.btnContinue.disabled = !localStorage.getItem(SAVE_KEY);
+    }
+
+    function saveGame() {
+      const payload = {
+        stamina: state.stamina,
+        battery: state.battery,
+        flashlightOn: state.flashlightOn,
+        keys: state.keys,
+        batteries: state.batteries,
+        stunItems: state.stunItems,
+        docsFound: state.docsFound,
+        puzzleSolved: state.puzzleSolved,
+        playerPos: [state.playerPos.x, state.playerPos.y, state.playerPos.z],
+        yaw: state.yaw,
+        monsterPos: [state.monster.pos.x, state.monster.pos.y, state.monster.pos.z],
+        collectedIndices: pickups.map(p => p.collected)
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      updateSaveButton();
+    }
+
+    function loadGame() {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      try {
+        const d = JSON.parse(raw);
+        populatePickups();
+        state.stamina = d.stamina ?? 100;
+        state.battery = d.battery ?? 100;
+        state.flashlightOn = d.flashlightOn ?? true;
+        state.keys = d.keys ?? [];
+        state.batteries = d.batteries ?? 0;
+        state.stunItems = d.stunItems ?? 0;
+        state.docsFound = d.docsFound ?? [];
+        state.puzzleSolved = d.puzzleSolved ?? false;
+        state.playerPos.set(d.playerPos[0], d.playerPos[1], d.playerPos[2]);
+        state.yaw = d.yaw ?? 0;
+        state.monster.pos.set(d.monsterPos[0], d.monsterPos[1], d.monsterPos[2]);
+        state.monster.aiState = 'patrol';
+        state.monster.stunTimer = 0;
+        if (Array.isArray(d.collectedIndices)) {
+          d.collectedIndices.forEach((col, i) => {
+            if (pickups[i] && col) {
+              pickups[i].collected = true;
+              pickups[i].mesh.visible = false;
+            }
+          });
+        }
+        doorRoom13.locked = !state.puzzleSolved;
+        doorRoom13.panel.material = doorRoom13.locked ? lockedDoorMat : doorMat;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function resetNewGame() {
+      populatePickups();
+      state.stamina = 100;
+      state.battery = 100;
+      state.flashlightOn = true;
+      state.crouching = false;
+      state.keys = [];
+      state.batteries = 1;
+      state.stunItems = 1;
+      state.docsFound = [];
+      state.puzzleSolved = false;
+      state.stunCooldown = 0;
+      state.playerPos.set(0, 1.65, 18);
+      state.yaw = 0;
+      state.pitch = 0;
+      state.monster.pos.set(0, 0, -14);
+      state.monster.aiState = 'patrol';
+      state.monster.targetPos.set(0, 0, 5);
+      state.monster.stunTimer = 0;
+      state.monster.attackCooldown = 0;
+
+      doors.forEach(d => {
+        d.open = false;
+        d.blocked = false;
+        d.blockTimer = 0;
+        d.group.rotation.y = (d.id === 'archive') ? Math.PI / 2 : 0;
+        d.locked = !!d.isExitPuzzle;
+        d.panel.material = d.locked ? lockedDoorMat : doorMat;
+      });
+
+      showMessage('Has despertado en el pasillo del hospital. Encuentra la salida de la Habitación 13.', 4200);
+    }
+
+    function enterPlayingMode() {
+      sound.init();
+      state.mode = 'playing';
+      ui.mainMenu.style.display = 'none';
+      ui.pauseMenu.style.display = 'none';
+      ui.optionsMenu.style.display = 'none';
+      ui.endMenu.style.display = 'none';
+      ui.docModal.style.display = 'none';
+      ui.hud.style.display = 'block';
+      try {
+        canvas.requestPointerLock();
+      } catch {}
+    }
+
+    function openPauseMenu() {
+      if (state.mode !== 'playing') return;
+      state.mode = 'paused';
+      saveGame();
+      ui.pauseMenu.style.display = 'flex';
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch {}
+      }
+    }
+
+    function endGame(victory, reason) {
+      state.mode = 'ended';
+      ui.hud.style.display = 'none';
+      ui.endMenu.style.display = 'flex';
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch {}
+      }
+      document.getElementById('end-title').textContent = victory ? 'HAS ESCAPADO — HABITACIÓN 13' : 'ATRAPADO POR PACIENTE 13';
+      document.getElementById('end-desc').textContent = reason;
+    }
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      sound.playClick(680);
+      resetNewGame();
+      enterPlayingMode();
+    });
+
+    document.getElementById('btn-continue').addEventListener('click', () => {
+      sound.playClick(680);
+      if (loadGame()) {
+        showMessage('Partida continuada.', 2200);
+        enterPlayingMode();
+      }
+    });
+
+    document.getElementById('btn-options-main').addEventListener('click', () => {
+      sound.playClick();
+      ui.optionsMenu.style.display = 'flex';
+    });
+
+    document.getElementById('btn-options-pause').addEventListener('click', () => {
+      sound.playClick();
+      ui.optionsMenu.style.display = 'flex';
+    });
+
+    document.getElementById('btn-close-options').addEventListener('click', () => {
+      sound.playClick();
+      ui.optionsMenu.style.display = 'none';
+    });
+
+    document.getElementById('btn-exit-main').addEventListener('click', () => {
+      sound.playClick(320);
+      showMessage('Cierra la pestaña o ventana del navegador para salir por completo.', 3600);
+    });
+
+    document.getElementById('btn-resume').addEventListener('click', () => {
+      sound.playClick(640);
+      enterPlayingMode();
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      sound.playClick(540);
+      resetNewGame();
+      enterPlayingMode();
+    });
+
+    document.getElementById('btn-main-menu').addEventListener('click', () => {
+      sound.playClick(420);
+      saveGame();
+      state.mode = 'menu';
+      ui.pauseMenu.style.display = 'none';
+      ui.hud.style.display = 'none';
+      ui.mainMenu.style.display = 'flex';
+    });
+
+    document.getElementById('btn-close-doc').addEventListener('click', () => {
+      sound.playClick();
+      ui.docModal.style.display = 'none';
+      if (state.mode === 'doc') {
+        enterPlayingMode();
+      }
+    });
+
+    document.getElementById('btn-end-restart').addEventListener('click', () => {
+      sound.playClick();
+      resetNewGame();
+      enterPlayingMode();
+    });
+
+    document.getElementById('btn-end-menu').addEventListener('click', () => {
+      sound.playClick();
+      state.mode = 'menu';
+      ui.endMenu.style.display = 'none';
+      ui.mainMenu.style.display = 'flex';
+    });
+
+    const volSlider = document.getElementById('opt-volume');
+    const sensSlider = document.getElementById('opt-sens');
+    const brightSlider = document.getElementById('opt-bright');
+
+    volSlider.addEventListener('input', () => {
+      const v = parseFloat(volSlider.value) / 100;
+      state.options.volume = v;
+      document.getElementById('val-volume').textContent = `${volSlider.value}%`;
+      sound.setVolume(v);
+    });
+
+    sensSlider.addEventListener('input', () => {
+      state.options.sensitivity = parseFloat(sensSlider.value);
+      document.getElementById('val-sens').textContent = `${state.options.sensitivity.toFixed(1)}x`;
+    });
+
+    brightSlider.addEventListener('input', () => {
+      state.options.brightness = parseFloat(brightSlider.value);
+      document.getElementById('val-bright').textContent = `${state.options.brightness.toFixed(1)}x`;
+      ambientLight.intensity = 0.65 * state.options.brightness;
+      renderer.toneMappingExposure = state.options.brightness;
+    });
+
+    canvas.addEventListener('click', () => {
+      if (state.mode === 'playing' && document.pointerLockElement !== canvas) {
+        sound.init();
+        try { canvas.requestPointerLock(); } catch {}
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      ui.pointerHint.style.display = document.pointerLockElement === canvas ? 'none' : 'block';
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (state.mode !== 'playing') return;
+      if (document.pointerLockElement === canvas) {
+        const s = 0.0022 * state.options.sensitivity;
+        state.yaw -= e.movementX * s;
+        state.pitch -= e.movementY * s;
+        state.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, state.pitch));
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (state.mode === 'playing') {
+          openPauseMenu();
+          return;
+        } else if (state.mode === 'paused') {
+          enterPlayingMode();
+          return;
+        }
+      }
+
+      if (state.mode !== 'playing') return;
+
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          input.forward = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          input.backward = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          input.left = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          input.right = true;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          input.sprint = true;
+          break;
+        case 'KeyC':
+        case 'ControlLeft':
+          input.crouch = true;
+          state.crouching = true;
+          break;
+        case 'KeyF':
+          if (state.battery > 0) {
+            state.flashlightOn = !state.flashlightOn;
+            sound.playClick(state.flashlightOn ? 840 : 420, 0.04);
+            showMessage(state.flashlightOn ? 'Linterna encendida.' : 'Linterna apagada (mayor sigilo).', 1400);
+          } else {
+            showMessage('Sin batería en la linterna. Presiona R para recargar.', 2000);
+          }
+          break;
+        case 'KeyR':
+          if (state.batteries > 0 && state.battery < 100) {
+            state.batteries -= 1;
+            state.battery = 100;
+            sound.playClick(760, 0.08);
+            showMessage('Batería de linterna recargada al 100%.', 2000);
+          }
+          break;
+        case 'KeyE':
+          handleInteractOrDefend();
+          break;
+        case 'KeyQ':
+          handleBlockDoor();
+          break;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      switch (e.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          input.forward = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          input.backward = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          input.left = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          input.right = false;
+          break;
+        case 'ShiftLeft':
+        case 'ShiftRight':
+          input.sprint = false;
+          break;
+        case 'KeyC':
+        case 'ControlLeft':
+          input.crouch = false;
+          state.crouching = false;
+          break;
+      }
+    });
+
+    function findNearestPickup(maxDist = 2.6) {
+      let best = null;
+      let bestD = maxDist;
+      for (const p of pickups) {
+        if (p.collected) continue;
+        const d = Math.hypot(p.x - state.playerPos.x, p.z - state.playerPos.z);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    function findNearestDoor(maxDist = 2.8) {
+      let best = null;
+      let bestD = maxDist;
+      for (const d of doors) {
+        const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
+        if (dist < bestD) {
+          bestD = dist;
+          best = d;
+        }
+      }
+      return best;
+    }
+
+    function handleBlockDoor() {
+      const door = findNearestDoor(2.9);
+      if (!door) {
+        showMessage('Acércate a una puerta para bloquearla.', 1600);
+        return;
+      }
+      door.open = false;
+      door.blocked = true;
+      door.blockTimer = 10;
+      door.group.rotation.y = (door.id === 'archive') ? Math.PI / 2 : 0;
+      sound.playClick(260, 0.12, 'square');
+      showMessage(`Has atrancado "${door.label}" por 10 segundos.`, 2200);
+    }
+
+    function handleInteractOrDefend() {
+      const pickup = findNearestPickup(2.5);
+      if (pickup) {
+        pickup.collected = true;
+        pickup.mesh.visible = false;
+        sound.playClick(920, 0.07);
+
+        if (pickup.type === 'battery') {
+          state.batteries += 1;
+          showMessage('Recogiste una batería de linterna (pulsa R para usar).', 2200);
+        } else if (pickup.type === 'key') {
+          if (!state.keys.includes(pickup.keyName)) state.keys.push(pickup.keyName);
+          showMessage(`Recogiste: ${pickup.keyName}.`, 2400);
+        } else if (pickup.type === 'stunItem') {
+          state.stunItems += 1;
+          showMessage('Recogiste objeto defensivo para aturdir a Paciente 13 (E cerca de él).', 2600);
+        } else if (pickup.type === 'doc') {
+          const info = docData[pickup.docIndex];
+          if (!state.docsFound.includes(info.id)) state.docsFound.push(info.id);
+          sound.playVoiceMemo();
+          state.mode = 'doc';
+          if (document.pointerLockElement) {
+            try { document.exitPointerLock(); } catch {}
+          }
+          document.getElementById('doc-meta').textContent = info.meta;
+          document.getElementById('doc-title').textContent = info.title;
+          document.getElementById('doc-body').textContent = info.body;
+          ui.docModal.style.display = 'flex';
+        }
+        return;
+      }
+
+      const distMonster = Math.hypot(
+        state.monster.pos.x - state.playerPos.x,
+        state.monster.pos.z - state.playerPos.z
+      );
+      if (distMonster < 3.2 && state.stunItems > 0 && state.monster.aiState !== 'stunned') {
+        state.stunItems -= 1;
+        state.monster.aiState = 'stunned';
+        state.monster.stunTimer = 5.5;
+        state.stunCooldown = 2.0;
+        sound.playStun();
+        showMessage('¡Aturdiste a Paciente 13 usando un objeto del entorno! Corre o escóndete.', 2800);
+        return;
+      }
+
+      const door = findNearestDoor(2.8);
+      if (door) {
+        if (door.isExitPuzzle && door.locked) {
+          const hasCard = state.keys.includes('Tarjeta 13');
+          const code = prompt('Acertijo de Habitación 13: Introduce el código numérico de 3 dígitos (pista: registro del pabellón) o escribe "TARJETA" si posees la Tarjeta 13:');
+          if (code === null) return;
+          const clean = code.trim().toUpperCase();
+          if (clean === '313' || (clean === 'TARJETA' && hasCard)) {
+            door.locked = false;
+            door.open = true;
+            door.panel.material = doorMat;
+            state.puzzleSolved = true;
+            sound.playClick(980, 0.14);
+            showMessage('¡Cerradura de Habitación 13 desbloqueada! Entra para escapar.', 3400);
+          } else {
+            sound.playClick(180, 0.18, 'sawtooth');
+            showMessage('Código incorrecto o falta la Tarjeta 13. Revisa los expedientes.', 2600);
+          }
+          return;
+        }
+
+        if (door.blocked) {
+          showMessage('Esta puerta está atrancada temporalmente.', 1600);
+          return;
+        }
+
+        door.open = !door.open;
+        sound.playClick(door.open ? 520 : 390, 0.08);
+        showMessage(door.open ? `${door.label} abierta.` : `${door.label} cerrada.`, 1400);
+      }
+    }
+
+    function collidesWithWalls(x, z, radius = 0.42) {
+      for (const w of wallColliders) {
+        if (
+          x + radius > w.minX &&
+          x - radius < w.maxX &&
+          z + radius > w.minZ &&
+          z - radius < w.maxZ
+        ) {
+          return true;
+        }
+      }
+      for (const d of doors) {
+        if (!d.open) {
+          const halfW = d.id === 'archive' ? 0.25 : 0.85;
+          const halfD = d.id === 'archive' ? 0.85 : 0.25;
+          if (
+            x + radius > d.x - halfW &&
+            x - radius < d.x + halfW &&
+            z + radius > d.z - halfD &&
+            z - radius < d.z + halfD
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function updatePlayer(dt) {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+
+      const forwardVec = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const rightVec = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+      let moveX = 0;
+      let moveZ = 0;
+      if (input.forward) { moveX += forwardVec.x; moveZ += forwardVec.z; }
+      if (input.backward) { moveX -= forwardVec.x; moveZ -= forwardVec.z; }
+      if (input.right) { moveX += rightVec.x; moveZ += rightVec.z; }
+      if (input.left) { moveX -= rightVec.x; moveZ -= rightVec.z; }
+
+      const moving = Math.hypot(moveX, moveZ) > 0.01;
+      if (moving) {
+        const len = Math.hypot(moveX, moveZ);
+        moveX /= len;
+        moveZ /= len;
+      }
+
+      const wantsSprint = input.sprint && moving && !state.crouching && state.stamina > 2;
+      if (wantsSprint) {
+        state.stamina = Math.max(0, state.stamina - 24 * dt);
+      } else {
+        state.stamina = Math.min(100, state.stamina + (state.crouching ? 16 : 12) * dt);
+      }
+
+      const speed = state.crouching ? 2.1 : wantsSprint ? 7.2 : 4.2;
+      const nextX = state.playerPos.x + moveX * speed * dt;
+      const nextZ = state.playerPos.z + moveZ * speed * dt;
+
+      if (!collidesWithWalls(nextX, state.playerPos.z)) state.playerPos.x = nextX;
+      if (!collidesWithWalls(state.playerPos.x, nextZ)) state.playerPos.z = nextZ;
+
+      const targetEyeY = state.crouching ? 1.02 : 1.65;
+      state.playerPos.y += (targetEyeY - state.playerPos.y) * Math.min(1, dt * 10);
+
+      if (moving) {
+        state.bobTimer += dt * (wantsSprint ? 14 : state.crouching ? 6.5 : 9.5);
+        state.stepTimer -= dt * (wantsSprint ? 1.65 : state.crouching ? 0.75 : 1.15);
+        if (state.stepTimer <= 0) {
+          sound.playStep(state.crouching);
+          state.stepTimer = 0.48;
+        }
+      } else {
+        state.bobTimer = 0;
+      }
+
+      camera.position.set(
+        state.playerPos.x + Math.cos(state.bobTimer * 0.5) * (moving ? 0.025 : 0),
+        state.playerPos.y + Math.sin(state.bobTimer) * (moving ? 0.045 : 0.008),
+        state.playerPos.z
+      );
+
+      alexArmGroup.position.y = Math.sin(state.bobTimer) * (moving ? 0.015 : 0.004);
+      if (state.flashlightOn && state.battery > 0) {
+        state.battery = Math.max(0, state.battery - 1.35 * dt);
+        flashlight.intensity = state.battery < 18 ? (Math.sin(performance.now() * 0.03) > 0 ? 3.2 : 0.4) : 4.8;
+        if (state.battery === 0) {
+          state.flashlightOn = false;
+          flashlight.intensity = 0;
+          showMessage('La batería de tu linterna se agotó.', 2400);
+        }
+      } else {
+        flashlight.intensity = 0;
+      }
+    }
+
+    function updateMonster(dt) {
+      const m = state.monster;
+      m.animTime += dt;
+
+      if (m.attackCooldown > 0) m.attackCooldown -= dt;
+
+      for (const d of doors) {
+        if (d.blocked) {
+          d.blockTimer -= dt;
+          if (d.blockTimer <= 0) {
+            d.blocked = false;
+            showMessage(`El bloqueo de "${d.label}" ha cedido.`, 2000);
+          }
+        }
+      }
+
+      if (m.aiState === 'stunned') {
+        m.stunTimer -= dt;
+        patient13Model.headGroup.rotation.z = Math.sin(m.animTime * 22) * 0.35;
+        if (m.stunTimer <= 0) {
+          m.aiState = 'investigate';
+          m.targetPos.copy(state.playerPos);
+          patient13Model.headGroup.rotation.z = 0;
+        }
+        return;
+      }
+
+      const dx = state.playerPos.x - m.pos.x;
+      const dz = state.playerPos.z - m.pos.z;
+      const dist = Math.hypot(dx, dz);
+
+      const detectionRadius = state.crouching ? (state.flashlightOn ? 9.5 : 4.5) : (state.flashlightOn ? 16.5 : 11.5);
+
+      if (dist < detectionRadius) {
+        m.aiState = 'chase';
+        m.targetPos.set(state.playerPos.x, 0, state.playerPos.z);
+      } else if (m.aiState === 'chase') {
+        m.aiState = 'investigate';
+      }
+
+      let moveSpeed = 2.5;
+      if (m.aiState === 'chase') moveSpeed = 4.65;
+      else if (m.aiState === 'investigate') moveSpeed = 3.3;
+
+      const tdx = m.targetPos.x - m.pos.x;
+      const tdz = m.targetPos.z - m.pos.z;
+      const tdist = Math.hypot(tdx, tdz);
+
+      if (tdist < 0.8) {
+        if (m.aiState === 'chase') {
+          m.aiState = 'investigate';
+        } else {
+          const patrolPoints = [
+            new THREE.Vector3(0, 0, 12),
+            new THREE.Vector3(0, 0, -2),
+            new THREE.Vector3(-9, 0, -6),
+            new THREE.Vector3(9, 0, -6),
+            new THREE.Vector3(0, 0, -16)
+          ];
+          m.targetPos.copy(patrolPoints[Math.floor(Math.random() * patrolPoints.length)]);
+          m.aiState = 'patrol';
+        }
+      } else {
+        const vx = (tdx / tdist) * moveSpeed * dt;
+        const vz = (tdz / tdist) * moveSpeed * dt;
+        if (!collidesWithWalls(m.pos.x + vx, m.pos.z, 0.45)) m.pos.x += vx;
+        if (!collidesWithWalls(m.pos.x, m.pos.z + vz, 0.45)) m.pos.z += vz;
+        patient13Model.group.rotation.y = Math.atan2(tdx, tdz);
+      }
+
+      const irregularStep = Math.sin(m.animTime * 9) + 0.35 * Math.cos(m.animTime * 19);
+      patient13Model.group.position.set(m.pos.x, Math.abs(irregularStep) * 0.04, m.pos.z);
+      patient13Model.leftLeg.rotation.x = Math.sin(m.animTime * 7.5) * 0.55;
+      patient13Model.rightLeg.rotation.x = -Math.sin(m.animTime * 7.5) * 0.55;
+      patient13Model.leftArm.rotation.x = -Math.sin(m.animTime * 6.5) * 0.45 - 0.25;
+      patient13Model.rightArm.rotation.x = Math.sin(m.animTime * 6.5) * 0.45 - 0.25;
+
+      const proximity = Math.max(0, 1 - dist / 14);
+      ui.vignette.style.opacity = (proximity * 0.85).toFixed(2);
+
+      if (dist < 12) {
+        state.heartbeatTimer -= dt * (1 + proximity * 2.4);
+        if (state.heartbeatTimer <= 0) {
+          sound.playHeartbeat(0.35 + proximity * 0.65);
+          state.heartbeatTimer = 0.72;
+        }
+      }
+
+      if (dist < 1.35 && m.attackCooldown <= 0) {
+        m.attackCooldown = 1.6;
+        ui.damageFlash.style.opacity = '0.85';
+        setTimeout(() => { ui.damageFlash.style.opacity = '0'; }, 240);
+        sound.playStun();
+        endGame(
+          false,
+          'Paciente 13 te alcanzó en la oscuridad del hospital. Intenta apagar la linterna y agacharte o usar un objeto para aturdirlo.'
+        );
+      }
+    }
+
+    function updateAmbientEntities(dt) {
+      for (const fl of flickeringLights) {
+        fl.phase += dt * 11;
+        const flicker = Math.sin(fl.phase) * Math.cos(fl.phase * 2.7);
+        fl.light.intensity = Math.max(0.1, fl.baseIntensity + flicker * 0.85) * state.options.brightness;
+      }
+
+      const spots = [
+        [-1.6, 0, 8, Math.PI / 2],
+        [1.6, 0, -1, -Math.PI / 2],
+        [-8, 0, -5.2, 0],
+        [8, 0, -6.8, Math.PI]
+      ];
+      missingPatients.forEach((mp, idx) => {
+        if (mp.activeTimer > 0) {
+          mp.activeTimer -= dt;
+          mp.mesh.rotation.y += Math.sin(performance.now() * 0.004 + idx) * 0.003;
+          if (mp.activeTimer <= 0) {
+            mp.mesh.visible = false;
+            mp.cooldown = 10 + Math.random() * 10;
+          }
+        } else {
+          mp.cooldown -= dt;
+          if (mp.cooldown <= 0 && Math.random() < 0.025) {
+            const [sx, sy, sz, rot] = spots[idx % spots.length];
+            mp.mesh.position.set(sx, sy, sz);
+            mp.mesh.rotation.y = rot;
+            mp.mesh.visible = true;
+            mp.activeTimer = 3.2;
+          }
+        }
+      });
+
+      if (state.puzzleSolved && state.playerPos.z < -23.3 && Math.abs(state.playerPos.x) < 2.0) {
+        endGame(
+          true,
+          'Cruzaste el umbral de la Habitación 13 y lograste escapar del pabellón antes de que Paciente 13 te alcanzara.'
+        );
+      }
+    }
+
+    function updateHUD() {
+      ui.staminaFill.style.width = `${state.stamina}%`;
+      ui.staminaText.textContent = `${Math.round(state.stamina)}%`;
+
+      ui.batteryFill.style.width = `${state.battery}%`;
+      ui.batteryText.textContent = `${Math.round(state.battery)}%`;
+
+      ui.badgeLight.textContent = `Linterna: ${state.flashlightOn && state.battery > 0 ? 'ON' : 'OFF'}`;
+      ui.badgeLight.className = `badge ${state.flashlightOn && state.battery > 0 ? 'active' : ''}`;
+
+      ui.badgeStealth.textContent = `Postura: ${state.crouching ? 'Agachado (Sigilo)' : 'De pie'}`;
+      ui.badgeStealth.className = `badge ${state.crouching ? 'stealth' : ''}`;
+
+      ui.badgeStun.textContent = state.monster.aiState === 'stunned'
+        ? `Monstruo: Aturdido (${state.monster.stunTimer.toFixed(1)}s)`
+        : `Defensa: ${state.stunItems > 0 ? 'Lista (E)' : 'Sin objetos'}`;
+      ui.badgeStun.className = `badge ${state.monster.aiState === 'stunned' ? 'stealth' : ''}`;
+
+      ui.invKeys.textContent = state.keys.length ? state.keys.join(', ') : 'Ninguna';
+      ui.invBatteries.textContent = `${state.batteries}`;
+      ui.invItems.textContent = `${state.stunItems}`;
+      ui.invDocs.textContent = `${state.docsFound.length} / ${docData.length}`;
+      ui.invPuzzle.textContent = state.puzzleSolved ? 'Desbloqueada' : 'Código / Tarjeta';
+
+      const nearPickup = findNearestPickup(2.5);
+      const nearDoor = findNearestDoor(2.8);
+      const distMonster = Math.hypot(
+        state.monster.pos.x - state.playerPos.x,
+        state.monster.pos.z - state.playerPos.z
+      );
+
+      if (nearPickup) {
+        ui.prompt.style.display = 'block';
+        ui.prompt.textContent = `[E] Recoger / Leer: ${nearPickup.label}`;
+      } else if (distMonster < 3.2 && state.stunItems > 0 && state.monster.aiState !== 'stunned') {
+        ui.prompt.style.display = 'block';
+        ui.prompt.textContent = `[E] Defenderse y aturdir a Paciente 13`;
+      } else if (nearDoor) {
+        ui.prompt.style.display = 'block';
+        ui.prompt.textContent = `[E] ${nearDoor.label}  |  [Q] Bloquear puerta`;
+      } else {
+        ui.prompt.style.display = 'none';
+      }
+    }
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (state.mode === 'menu') {
+        const t = now * 0.00035;
+        camera.position.set(Math.sin(t) * 1.1, 1.65, 11 - Math.cos(t) * 6);
+        camera.lookAt(0, 1.5, -10);
+        flashlight.intensity = 3.6;
+        updateAmbientEntities(dt);
+      } else if (state.mode === 'playing') {
+        updatePlayer(dt);
+        updateMonster(dt);
+        updateAmbientEntities(dt);
+        updateHUD();
+      } else {
+        updateAmbientEntities(dt);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    populatePickups();
+    updateSaveButton();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+     
